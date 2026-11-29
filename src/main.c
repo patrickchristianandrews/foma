@@ -17,6 +17,7 @@
 #endif
 #endif
 #include "weather.h"
+#include <string.h>
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 void lw_wifi_draw(void);
 const char *lw_weather_status(void);
@@ -108,6 +109,22 @@ static LiquidHarmony songHarmony;
 static const uint32_t MIX_MAGIC = 12347u;
 static const uint32_t SONG_MAGIC = 12346u;
 static const uint32_t LEGACY_MAGIC = 12345u;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+#define LIB_SLOTS 4
+#define LIB_MAGIC 0x4c574c31u
+#define LIB_NAME 16
+enum {LIB_SONG=1,LIB_WEATHER=2,LIB_LOOP=3};
+typedef struct {SavedMix mix;char name[LIB_NAME];uint8_t kind,length;int8_t shift;uint8_t roomPatch;} LibrarySlot;
+typedef struct {uint32_t magic;LibrarySlot slot[LIB_SLOTS];} SongLibrary;
+typedef char library_fits_flash[(sizeof(SongLibrary)<=3840u)?1:-1];
+static char library_names[LIB_SLOTS][LIB_NAME];
+static uint8_t library_kinds[LIB_SLOTS];
+static int library_edit,library_slot,library_cursor,library_source,library_replace,library_result;
+static uint32_t library_notice;
+static char library_name[LIB_NAME];
+static int library_count(void){int n=0;for(int i=0;i<LIB_SLOTS;i++)if(library_kinds[i])n++;return n;}
+static int library_slot_at(int index){for(int i=0;i<LIB_SLOTS;i++)if(library_kinds[i]&&index--==0)return i;return -1;}
+#endif
 
 static const char *pageName[]={"STAGE","MIX","ENVELOPE","MOTION","SOUND EDIT","GLOBAL","FX","STEPS","SECTION SOUND"};
 static const char *knobGuide[]={"TEMPO  LEVEL  FM  TAIL","TEMPO  LEVEL  FM  TAIL","TEMPO  LEVEL  FM  TAIL","TEMPO  LEVEL  MOT  TAIL","TEMPO  LEVEL  FM  TAIL","TEMPO  OUT  KEY  OCT","TEMPO  LEVEL  DRIVE  TAIL","TEMPO  STEP  NOTE  LOOP"};
@@ -325,12 +342,21 @@ static const uint8_t catalogVoices[6]={1,2,3,5,6,7};
 static const char *catalogPatches[]={"SOFT KEYS","FM BELLS","WARM ORGAN","BRIGHT KEYS"};
 static void catalog_stop(void){catalogPlaying=0;releaseRequested=1;for(int i=0;i<6;i++)catalogOff[i]=0;}
 static void catalog_start(uint32_t now){
- catalog_stop();playing=0;catalogEvent=0;catalogTick=catalogSongs[catalogIndex].events[0].dt;
+ catalog_stop();playing=0;catalogEvent=0;
+ int n=catalogIndex;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ n-=library_count();
+#endif
+ catalogTick=catalogSongs[n].events[0].dt;
  catalogStart=now;catalogEnd=0;catalogPlaying=1;
 }
 static void catalog_playback(uint32_t now){
  if(!catalogPlaying)return;
- const CatalogSong *song=&catalogSongs[catalogIndex];
+ int n=catalogIndex;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ n-=library_count();
+#endif
+ const CatalogSong *song=&catalogSongs[n];
  uint32_t tick=(uint32_t)(((uint64_t)(now-catalogStart)*song->bpm*24u*catalogSpeed)/6000000u);
  for(int i=0;i<6;i++)if(catalogOff[i]&&tick>=catalogOff[i]){
   Event e={catalogVoices[i],0,128,0,0,0,0,0};enqueue(e);catalogOff[i]=0;
@@ -1172,7 +1198,7 @@ static void song_details_hud(void){
   text(x+7,157,shortSection[songHarmony.arrangement[i]],WHITE,FONT_SMALL);
  }
  text(8,177,songScope==6?"ARP: ONLY THIS SEQUENCE":"PRESET STYLE / SEL MUTE",accent,FONT_SMALL);
- text(8,195,playing?"PLAY STOP / SAVE WHEN STOP":"PLAY START / SAVE SONG",WHITE,FONT_SMALL);
+ text(8,195,playing?"PLAY STOP / SAVE SONG":"PLAY START / SAVE SONG",WHITE,FONT_SMALL);
  text(8,222,"ARP REMIX / HOME RADIO",ink,FONT_SMALL);
 }
 static void radio_hud(void){
@@ -1193,17 +1219,28 @@ static void catalog_hud(void){
  char val[12];
  rect(0,0,240,240,BLACK);
  text(8,3,"5 / SONG LIBRARY",purple,FONT_SMALL);battery_hud();
- int first=clamp(catalogIndex-2,0,COUNT(catalogSongs)-6);
+ int total=COUNT(catalogSongs),custom=0;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ custom=library_count();total+=custom;
+#endif
+ catalogIndex=clamp(catalogIndex,0,total-1);
+ int first=clamp(catalogIndex-2,0,total-6);
  for(int i=0;i<6;i++){
   int n=first+i,y=27+i*20;
   if(n==catalogIndex)rect(3,y,234,18,RGB(58,35,78));
   text(8,y,n==catalogIndex?">":" ",purple,FONT_SMALL);
-  text(24,y,catalogSongs[n].title,WHITE,FONT_SMALL);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+  if(n<custom){int slot=library_slot_at(n);text(24,y,library_names[slot],blue,FONT_SMALL);continue;}
+#endif
+  text(24,y,catalogSongs[n-custom].title,WHITE,FONT_SMALL);
  }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(catalogIndex<custom){text(8,151,"YOUR SAVED SONG",blue,FONT_SMALL);text(8,174,"PLAY: LOAD + PLAY",WHITE,FONT_SMALL);text(8,195,"EDIT: LOAD TO EDIT",WHITE,FONT_SMALL);text(8,222,"SELECT BROWSE / HOME",purple,FONT_SMALL);return;}
+#endif
  text(8,151,catalogPlaying?"NOW PLAYING":"READY / SELECT SONG",blue,FONT_SMALL);
- format_int(val,catalogIndex+1);text(184,151,val,WHITE,FONT_SMALL);text(208,151,"/12",WHITE,FONT_SMALL);
+ format_int(val,catalogIndex+1);text(184,151,val,WHITE,FONT_SMALL);format_int(val,total);text(211,151,val,WHITE,FONT_SMALL);
  rect(8,171,224,6,RGB(45,37,57));
- if(catalogPlaying)rect(8,171,catalogEvent*224/catalogSongs[catalogIndex].count,6,purple);
+ if(catalogPlaying)rect(8,171,catalogEvent*224/catalogSongs[catalogIndex-custom].count,6,purple);
  text(8,181,catalogPatches[catalogPatch],WHITE,FONT_SMALL);
  format_int(val,catalogVolume);text(176,181,val,blue,FONT_SMALL);
  text(8,201,"ALGO SOUND / K1 LEVEL",purple,FONT_SMALL);
@@ -1359,7 +1396,7 @@ static void lb_hud(void){
  text(8,169,"KEYS 1-16 / SEL TOGGLE",WHITE,FONT_SMALL);
  text(8,187,"K2 STEP / ARP AUTO FILL",purple,FONT_SMALL);
  text(8,205,"EDIT CLEAR / REC UNDO",WHITE,FONT_SMALL);
- text(8,222,"PLAY PREVIEW / HOME EXIT",cyan,FONT_SMALL);
+ text(8,222,"PLAY / SAVE LOOP / HOME",cyan,FONT_SMALL);
 }
 static volatile unsigned ocean_peak;
 void lw_ocean_peak(unsigned peak){ocean_peak=peak;}
@@ -1388,6 +1425,12 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"loop_steps")){*v=0;for(int i=0;i<lb_length;i++)*v+=lb_on(lb_track,i);}
  else if(!strcmp(name,"stage_leap"))*v=stageLeap[p.sel]&&millis()-stageLeap[p.sel]<720u;
  else if(!strcmp(name,"stage_y"))*v=f[p.sel].y;
+ else if(!strcmp(name,"library_count"))*v=library_count();
+ else if(!strcmp(name,"library_edit"))*v=library_edit;
+ else if(!strcmp(name,"library_result"))*v=library_result;
+ else if(!strcmp(name,"library_first_letter"))*v=(int)library_names[0][0];
+ else if(!strcmp(name,"library_kind0"))*v=library_kinds[0];
+ else if(!strcmp(name,"library_kind1"))*v=library_kinds[1];
  else if(!strcmp(name,"room_fx"))*v=room_fx;
  else if(!strcmp(name,"room_layers"))*v=room_layers;
  else if(!strcmp(name,"room_env"))*v=room_env;
@@ -1445,6 +1488,121 @@ static int load_song_settings(const SavedSong *saved,uint32_t magic){
  for(int ch=0;ch<NC;ch++)chooseInstrument(ch,saved->session.presets[ch]);
  return 1;
 }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+/* Existing A/B protected flash object, no new addresses. Heap temporary
+ * allocated only during saves/loads, outside Neon Tides and audio IRQ. */
+static int library_valid(const LibrarySlot *s){return s->kind>=LIB_SONG&&s->kind<=LIB_LOOP&&s->name[0]&&s->name[LIB_NAME-1]==0;}
+static void library_index(const SongLibrary *lib){
+ for(int i=0;i<LIB_SLOTS;i++){library_kinds[i]=0;library_names[i][0]=0;
+  if(library_valid(&lib->slot[i])){library_kinds[i]=lib->slot[i].kind;memcpy(library_names[i],lib->slot[i].name,LIB_NAME);}}
+}
+static SongLibrary *library_read(void){
+ SongLibrary *lib=malloc(sizeof *lib);if(!lib)return 0;
+ if(settings_load(lib,sizeof *lib)!=0||lib->magic!=LIB_MAGIC){
+  memset(lib,0,sizeof *lib);lib->magic=LIB_MAGIC;
+  SavedMix *old=&lib->slot[0].mix;
+  if(settings_load(old,sizeof *old)==0&&old->song.session.project.magic==MIX_MAGIC){
+   strcpy(lib->slot[0].name,"PREVIOUS SONG");lib->slot[0].kind=LIB_SONG;
+  }else if(settings_load(&old->song,sizeof old->song)==0&&old->song.session.project.magic==SONG_MAGIC){
+   old->song.session.project.magic=MIX_MAGIC;strcpy(lib->slot[0].name,"PREVIOUS SONG");lib->slot[0].kind=LIB_SONG;
+  }else if(settings_load(&old->song.session,sizeof old->song.session)==0&&old->song.session.project.magic==LEGACY_MAGIC){
+   old->song.session.project.magic=MIX_MAGIC;liquid_song_legacy_harmony(old->song.session.project.style,&old->song.harmony);strcpy(lib->slot[0].name,"PREVIOUS SONG");lib->slot[0].kind=LIB_SONG;
+  }else if(settings_load(&old->song.session.project,sizeof old->song.session.project)==0&&old->song.session.project.magic==LEGACY_MAGIC){
+   old->song.session.project.magic=MIX_MAGIC;liquid_song_legacy_harmony(old->song.session.project.style,&old->song.harmony);memcpy(old->song.session.presets,preset,sizeof preset);strcpy(lib->slot[0].name,"PREVIOUS SONG");lib->slot[0].kind=LIB_SONG;
+  }
+ }
+ return lib;
+}
+static void library_boot(void){SongLibrary *lib=library_read();if(lib){library_index(lib);free(lib);}}
+static void library_capture(LibrarySlot *s){
+ memset(s,0,sizeof *s);memcpy(s->name,library_name,LIB_NAME);
+ SavedMix *mix=&s->mix;
+ mix->song.session.project=p;mix->song.session.project.magic=MIX_MAGIC;
+ memcpy(mix->song.session.presets,preset,sizeof preset);mix->song.harmony=songHarmony;
+ memcpy(mix->sound,sectionMix,sizeof sectionMix);
+ s->kind=LIB_SONG;s->shift=transpose;
+ if(library_source==LOOP_BUILDER){
+  s->kind=LIB_LOOP;s->length=lb_length;mix->song.session.project.bpm=lb_bpm;
+  memcpy(mix->song.session.project.pat[0],lb_notes,sizeof lb_notes);
+ }else if(library_source==WEATHER){
+  s->kind=LIB_WEATHER;s->shift=weather.music.transpose;s->roomPatch=room_patch;
+  mix->song.session.project.style=weather.music.style;mix->song.session.project.bpm=weather.music.bpm;
+  memcpy(mix->song.session.project.pat,weather.pattern,sizeof weather.pattern);mix->song.harmony=weather.harmony;
+  mix->song.session.presets[7]=room_patch;
+  mix->song.session.project.mute|=(uint8_t)~room_layer_masks[room_layers];
+  for(int part=0;part<NS;part++)for(int i=0;i<16;i++)mix->song.session.project.pat[part][0][i]&=weather.music.drum_mask;
+ }
+}
+static int library_load_slot(int slot,int play,uint32_t now){
+ SongLibrary *lib=library_read();if(!lib)return 0;
+ if(slot<0||slot>=LIB_SLOTS||!library_valid(&lib->slot[slot])){free(lib);return 0;}
+ LibrarySlot *s=&lib->slot[slot];
+ catalog_stop();playing=recording=0;releaseRequested=1;
+ if(s->kind==LIB_LOOP){
+  if(s->length!=4&&s->length!=8&&s->length!=16){free(lib);return 0;}
+  lb_stop();lb_ready=1;lb_length=s->length;lb_bpm=clamp(s->mix.song.session.project.bpm,60,180);
+  memcpy(lb_notes,s->mix.song.session.project.pat[0],sizeof lb_notes);
+  lb_cursor=lb_step=lb_track=lb_note=0;lb_undo_track=-1;page=LOOP_BUILDER;
+  if(play){lb_playing=1;lb_due=now;lb_rem=0;}
+ }else{
+  if(!load_song_settings(&s->mix.song,MIX_MAGIC)){free(lib);return 0;}
+  memcpy(sectionMix,s->mix.sound,sizeof sectionMix);
+  for(int part=0;part<NS;part++)for(int ch=0;ch<NC;ch++)for(int param=0;param<PART_PARAMS;param++)tune_part(&sectionMix[part][ch],param,0);
+  transpose=clamp(s->shift,-24,24);pos=section=step=bar=0;repeat=0;page=SONG_DETAILS;
+  if(play){playing=1;due=now;remMs=0;}
+ }
+ free(lib);lastHud=now-1000u;return 1;
+}
+static void library_begin(uint32_t now){
+ library_source=page;library_edit=1;library_cursor=0;library_replace=0;library_result=0;
+ if(page==WEATHER&&!weather.seed)weather_generate(now);
+ library_slot=0;while(library_slot<LIB_SLOTS&&library_kinds[library_slot])library_slot++;
+ if(library_slot==LIB_SLOTS)library_slot=0;
+ memset(library_name,0,sizeof library_name);
+ strcpy(library_name,page==LOOP_BUILDER?"LOOP 1":page==WEATHER?"WEATHER 1":"SONG 1");
+ library_name[strlen(library_name)-1]=(char)('1'+library_slot);
+ playing=recording=weather.playing=0;lb_stop();releaseRequested=1;
+}
+static void library_draw(void){
+ uint16_t accent=RGB(222,195,255);char n[12],one[2]={0,0};
+ clear(BLACK);text(8,4,"SAVE TO SONG LIBRARY",accent,FONT_SMALL);
+ text(8,29,"NAME YOUR MUSIC",WHITE,FONT_SMALL);
+ for(int i=0;i<LIB_NAME-1;i++){int x=6+(i%12)*19,y=53+(i/12)*23;
+  rect(x,y,17,21,i==library_cursor?RGB(100,65,140):RGB(35,37,54));
+  one[0]=library_name[i]?library_name[i]:' ';text(x+3,y+2,one,WHITE,FONT_SMALL);}
+ text(8,105,"SELECT: LETTER POSITION",WHITE,FONT_SMALL);text(8,122,"ALGO: CHANGE LETTER",WHITE,FONT_SMALL);
+ format_int(n,library_slot+1);text(8,146,"K1 SLOT",accent,FONT_SMALL);text(80,146,n,WHITE,FONT_SMALL);
+ text(8,164,library_kinds[library_slot]?library_names[library_slot]:"EMPTY SLOT",WHITE,FONT_SMALL);
+ text(8,187,library_replace?"SAVE AGAIN TO REPLACE":library_kinds[library_slot]?"SAVE: CONFIRM REPLACE":"SAVE: CONFIRM",accent,FONT_SMALL);
+ text(8,222,"HOME: CANCEL",WHITE,FONT_SMALL);
+}
+static int library_input(uint32_t now){
+ if(!library_edit)return 0;
+ static const char alphabet[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+ int d=encoder(ENC_SELECT);if(d){library_cursor=wrap(library_cursor+d,LIB_NAME-1);library_replace=0;}
+ d=encoder(ENC_ALGORITHM);if(d){
+  char ch=library_name[library_cursor]?library_name[library_cursor]:' ';int a=0;while(alphabet[a]&&alphabet[a]!=ch)a++;if(!alphabet[a])a=0;
+  for(int i=0;i<library_cursor;i++)if(!library_name[i])library_name[i]=' ';
+  library_name[library_cursor]=alphabet[wrap(a+d,(int)sizeof alphabet-1)];library_replace=0;
+ }
+ d=encoder(ENC_KNOB1);if(d){library_slot=wrap(library_slot+d,LIB_SLOTS);library_replace=0;}
+ if(button_pressed(BTN_HOME)){library_edit=0;lastHud=now-1000u;return 1;}
+ if(button_pressed(BTN_SAVE)){
+  if(library_kinds[library_slot]&&!library_replace){library_replace=1;library_draw();return 1;}
+  int last=LIB_NAME-2;while(last>=0&&(!library_name[last]||library_name[last]==' '))library_name[last--]=0;
+  if(last<0)strcpy(library_name,"UNTITLED");
+  SongLibrary *lib=library_read();
+  if(lib){library_capture(&lib->slot[library_slot]);library_result=settings_save(lib,sizeof *lib)==0?1:-1;
+   if(library_result==1)library_index(lib);free(lib);
+  }else library_result=-1;
+  library_edit=0;library_notice=now+2200u;lastHud=now-1000u;return 1;
+ }
+ library_draw();return 1;
+}
+static void library_feedback(uint32_t now){
+ if((int32_t)(library_notice-now)>0){const char *msg=library_result==1?"SAVED TO SONG LIBRARY":"SAVE FAILED - RETRY";rect(0,201,240,18,BLACK);text(5,202,msg,library_result==1?RGB(140,255,180):RGB(255,120,120),FONT_SMALL);}
+}
+#endif
 /* Dim locator lighting stays on even for unavailable controls.
  * Context-available buttons pulse at a calm 1 Hz; active modes/held
  * controls are steady bright. No dependence on display refresh rate. */
@@ -1455,7 +1613,7 @@ static void panel_lights(uint32_t now){
   available=LIT(BTN_OCT_DOWN)|LIT(BTN_OCT_UP)|LIT(BTN_FX)|LIT(BTN_SEL)|LIT(BTN_ENV)|LIT(BTN_LFO)|LIT(BTN_PLAY);
   if(weather.playing||playing)active|=LIT(BTN_PLAY);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
-  available|=LIT(BTN_GLO)|LIT(BTN_ARP)|LIT(BTN_REC);
+  available|=LIT(BTN_GLO)|LIT(BTN_ARP)|LIT(BTN_REC)|LIT(BTN_SAVE);
 #endif
   if(ambientLevel)active|=LIT(BTN_ENV);
   if(animalLevel)active|=LIT(BTN_LFO);
@@ -1469,15 +1627,15 @@ static void panel_lights(uint32_t now){
   available=LIT(BTN_PLAY)|LIT(BTN_SEL)|LIT(BTN_EDIT)|LIT(BTN_ENV)|LIT(BTN_FX)|LIT(BTN_GLO)|LIT(BTN_LFO)|LIT(BTN_SAVE);
   if(playing||lb_playing)active|=LIT(BTN_PLAY);
  }else if(page==LOOP_BUILDER){
-  available=LIT(BTN_PLAY)|LIT(BTN_ARP)|LIT(BTN_SEL)|LIT(BTN_EDIT)|LIT(BTN_REC);
+  available=LIT(BTN_PLAY)|LIT(BTN_ARP)|LIT(BTN_SEL)|LIT(BTN_EDIT)|LIT(BTN_REC)|LIT(BTN_SAVE);
   if(lb_playing)active|=LIT(BTN_PLAY);
 #endif
  }else if(page==CATALOG){
-  available=LIT(BTN_PLAY)|LIT(BTN_ARP);
+  available=LIT(BTN_PLAY)|LIT(BTN_ARP)|LIT(BTN_EDIT);
   if(catalogPlaying)active|=LIT(BTN_PLAY);
  }else{
   available=((1u<<BTN_COUNT)-1u)&~LIT(BTN_HOME);
-  if(playing){active|=LIT(BTN_PLAY);available&=~LIT(BTN_SAVE);}
+  if(playing){active|=LIT(BTN_PLAY);}
   if(recording)active|=LIT(BTN_REC);
   if(page==SEQ)active|=LIT(BTN_SEQ);
   if(page==FX)active|=LIT(BTN_FX);
@@ -1533,6 +1691,9 @@ void setup(void){
   for(int ch=0;ch<NC;ch++)chooseInstrument(ch,preset[ch]);
  }
  for(int i=0;i<8;i++){f[i].x=8+(i%4)*55;f[i].y=128+(i%4)*5;f[i].vx=rnd(2)?1:-1;f[i].vy=rnd(2)?1:-1;f[i].ox=f[i].x;f[i].oy=f[i].y;}
+ #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ library_boot();
+ #endif
  led_backlight(1);
  bootStarted=millis();
  boot_wave(0);
@@ -1565,6 +1726,10 @@ void loop(void){
 #if FOMA_BLUETOOTH
  bluetooth_input();
 #endif
+ #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(library_edit){library_input(now);return;}
+ if(button_pressed(BTN_SAVE)&&page!=RADIO&&page!=CATALOG&&page!=OCEAN_VIS){library_begin(now);library_draw();return;}
+ #endif
  if(page==WEATHER){
   if(!button_pressed(BTN_HOME)){
    if(button_pressed(BTN_OCT_UP)){weather.octHeld=1;weather.octUsed=0;weather.octSince=now;}
@@ -1636,7 +1801,11 @@ void loop(void){
     transport();due+=15000/p.bpm;remMs+=15000%p.bpm;
     if(remMs>=p.bpm){remMs-=p.bpm;due++;}
    }
-   if(now-lastHud>=70){lastHud=now;weather_hud(now);}
+   if(now-lastHud>=70){lastHud=now;weather_hud(now);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ library_feedback(now);
+#endif
+ }
    panel_lights(now);
    return;
   }
@@ -1687,16 +1856,23 @@ void loop(void){
  if(page==OCEAN_VIS){ocean_input(now);if(now-lastHud>=90){lastHud=now;ocean_hud(now);}panel_lights(now);return;}
  if(page==LOOP_BUILDER){
   lb_input(now);
-  if(now-lastHud>=70){lastHud=now;lb_hud();}
+  if(now-lastHud>=70){lastHud=now;lb_hud();library_feedback(now);}
   panel_lights(now);return;
  }
 #endif
  if(page==CATALOG){
-  int d=encoder(ENC_SELECT);d+=encoder(ENC_PRESETS);
-  if(d){catalog_stop();catalogIndex=wrap(catalogIndex+d,COUNT(catalogSongs));}
+  int d=encoder(ENC_SELECT);d+=encoder(ENC_PRESETS);int total=COUNT(catalogSongs),custom=0;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ custom=library_count();total+=custom;
+#endif
+  if(d){catalog_stop();catalogIndex=wrap(catalogIndex+d,total);}
   d=encoder(ENC_ALGORITHM);if(d)catalogPatch=wrap(catalogPatch+d,COUNT(catalogPatches));
   d=encoder(ENC_KNOB1);if(d)catalogVolume=clamp(catalogVolume+d,0,100);
-  if(button_pressed(BTN_ARP)){catalog_stop();catalogIndex=wrap(catalogIndex+1+(int)rnd(COUNT(catalogSongs)-1),COUNT(catalogSongs));}
+  if(button_pressed(BTN_ARP)){catalog_stop();catalogIndex=wrap(catalogIndex+1+(int)rnd(total-1),total);}
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+  if(catalogIndex<custom&&(button_pressed(BTN_PLAY)||button_pressed(BTN_EDIT))){if(library_load_slot(library_slot_at(catalogIndex),button_pressed(BTN_PLAY),now)){hud();panel_lights(now);return;}}
+  else
+#endif
   if(button_pressed(BTN_PLAY)){if(catalogPlaying)catalog_stop();else catalog_start(now);}
   catalog_playback(now);
   if(now-lastHud>=90){lastHud=now;catalog_hud();}
@@ -1743,6 +1919,7 @@ void loop(void){
   else if(page==SONG_DETAILS){scoped_generate();if(songScope<=1){pos=0;due=now;remMs=0;}}
   else {generate();pos=0;due=now;remMs=0;}
  }
+ #if !defined(FOMA_NATIVE_WIFI) || !FOMA_NATIVE_WIFI
  if(button_pressed(BTN_SAVE)&&!playing){
   SavedMix saved={0};
   saved.song.session.project=p;
@@ -1752,6 +1929,7 @@ void loop(void){
   for(int s=0;s<NS;s++)for(int ch=0;ch<NC;ch++)saved.sound[s][ch]=sectionMix[s][ch];
   settings_save(&saved,sizeof(saved));
  }
+ #endif
  int d=encoder(ENC_SELECT);if(d){
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
   if(page==FX)fxParameter=wrap(fxParameter+d,SF_COUNT);
@@ -1863,6 +2041,10 @@ void loop(void){
  for(int j=0;j<NC;j++)faceDraw(j);
  for(int j=0;j<NC;j++)stage_splash(j,now);
  }
- if(now-lastHud>=140){lastHud=now;hud();}
+ if(now-lastHud>=140){lastHud=now;hud();
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ library_feedback(now);
+#endif
+ }
  panel_lights(now);
 }

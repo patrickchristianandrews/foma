@@ -1,9 +1,18 @@
-wait 1000
+wait 3500
 tapkey w0
 expect peak_db_min -45
 tap SAVE
+expect library_edit 1
+turn ALGO 1
+tap SAVE
+expect library_edit 0
+expect library_count 1
+expect library_first_letter 84
 expect store_writes 1
 flash_fail 1
 tap SAVE
+tap SAVE
+expect library_result -1
 expect store_tries 2
 expect store_writes 1
+expect library_count 1

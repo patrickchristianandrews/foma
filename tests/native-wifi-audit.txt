@@ -69,3 +69,20 @@ peakreset
 tapkey w0
 expect room_key_active 1
 expect peak_db_min -45
+
+# Weather controls and named arrangement save.
+tap FX
+expect room_fx 1
+tap SEL
+expect room_layers 1
+tap ENV
+expect room_env 2
+tap LFO
+expect room_lfo 1
+tap PLAY
+wait 500
+tap SAVE
+expect library_edit 1
+tap SAVE
+expect library_count 1
+expect library_kind0 2
