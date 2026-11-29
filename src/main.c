@@ -69,6 +69,16 @@ static uint8_t attackMs[8];
 static volatile uint8_t fxDelay,fxReverb,fxChorus,fxFilter;
 static int fxParameter;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+static volatile uint8_t room_audio,room_fx,room_env=1,room_lfo;
+static int room_layers;
+static uint32_t room_controls_until;
+static const char *const room_fx_names[]={"DRY","ECHO","SPACE","SHIMMER"};
+static const char *const room_env_names[]={"SHORT","NATURAL","LONG","FLOAT"};
+static const char *const room_lfo_names[]={"STILL","GENTLE","RIPPLE","WILD"};
+static const char *const room_layer_names[]={"FULL","CALM","MELODY","RHYTHM"};
+static const uint8_t room_layer_masks[]={255,148,140,35};
+#endif
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 extern void *malloc(unsigned long);
 static int16_t *echoL,*echoR;
 #else
@@ -158,6 +168,9 @@ static void sound_at_root(int ch,int d,int root,int part,int style,int gain){
  int decay=clamp(tails[ch]+fx->decay,ch?9:5,ch?17:14);
  int shift=instrument(ch)->shift+transpose+octave*12+fx->pitch;
  int depth=clamp(toneDepth[ch]+drive[ch]+fx->depth,0,120);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio&&ch){decay=clamp(decay+(int)room_env-1,9,17);if(room_lfo)depth=clamp(depth+(sine(millis()*(uint32_t)(room_lfo+1)*429497u)*(int)room_lfo*9)/32768,0,120);}
+#endif
  int8_t pan=(int8_t)(fx->pan*127/100);
  active[ch]=millis()+180;
  if(ch==0){
@@ -235,6 +248,10 @@ static void mix_sample(int32_t sample,int pan,int32_t *mono,int32_t *left,int32_
  *right+=pan<0?(sample*(127+pan))/128:sample;
 }
 void audio(int32_t *out,uint32_t frames){
+ int delay=fxDelay,reverb=fxReverb,chorus=fxChorus,filter=fxFilter;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio){static const uint8_t settings[4][4]={{0,0,0,0},{48,8,0,0},{24,55,12,8},{12,28,54,0}};unsigned mode=room_fx%4;delay=settings[mode][0];reverb=settings[mode][1];chorus=settings[mode][2];filter=settings[mode][3];}
+#endif
  while(tail!=head){Event e=queue[tail];tail=(tail+1)&63;
  if(e.drum==128){if(e.voice<NV&&v[e.voice].sh>10)v[e.voice].sh=10;continue;}
  if(e.drum){drumTail=e.sh;drumPan=e.pan;if(e.drum&1){ke=e.amp;ki=e.inc;kbase=e.inc/7;}if(e.drum&2)se=e.amp*3/4+e.idx*30;if(e.drum&12)he=e.amp/2+e.idx*20;}
@@ -282,14 +299,14 @@ void audio(int32_t *out,uint32_t frames){
   }
  }
  int32_t dryL=output_limit(sum+left),dryR=output_limit(sum+right);
- if(fxFilter){int shift=1+fxFilter/16;filterL+=(dryL-filterL)>>shift;filterR+=(dryR-filterR)>>shift;dryL=filterL;dryR=filterR;}
+ if(filter){int shift=1+filter/16;filterL+=(dryL-filterL)>>shift;filterR+=(dryR-filterR)>>shift;dryL=filterL;dryR=filterR;}
  else {filterL=dryL;filterR=dryR;}
- if(echoL&&echoR&&(fxDelay||fxReverb||fxChorus)){
+ if(echoL&&echoR&&(delay||reverb||chorus)){
   unsigned mod=(unsigned)((sine((uint32_t)echoPos*1048576u)+32768)>>10);
   unsigned shortTap=(echoPos+4096u-700u-mod)&4095u;
   unsigned roomTap=(echoPos+4096u-1700u)&4095u;
-  int32_t wetL=(echoL[echoPos]*fxDelay+echoR[roomTap]*fxReverb+echoL[shortTap]*fxChorus)/100;
-  int32_t wetR=(echoR[echoPos]*fxDelay+echoL[roomTap]*fxReverb+echoR[shortTap]*fxChorus)/100;
+  int32_t wetL=(echoL[echoPos]*delay+echoR[roomTap]*reverb+echoL[shortTap]*chorus)/100;
+  int32_t wetR=(echoR[echoPos]*delay+echoL[roomTap]*reverb+echoR[shortTap]*chorus)/100;
   echoL[echoPos]=(int16_t)clamp(dryL+wetL/3,-24000,24000);
   echoR[echoPos]=(int16_t)clamp(dryR+wetR/3,-24000,24000);
   dryL+=wetL;dryR+=wetR;
@@ -481,8 +498,9 @@ static int room_patch=9;
 static uint32_t room_key_until;
 static void room_tidbit_note(int midi_note){
  const Instrument *patch=&instruments[room_patch];
- Event e={vb[7],patch->tail,0,patch->ratio,
-  note_inc(clamp(midi_note+patch->shift,0,127)),patch->level*160,patch->depth,0};
+ int depth=clamp(patch->depth+(room_lfo?(sine(millis()*(uint32_t)(room_lfo+1)*429497u)*(int)room_lfo*12)/32768:0),0,120);
+ Event e={vb[7],(uint8_t)clamp(patch->tail+(int)room_env-1,9,17),0,patch->ratio,
+  note_inc(clamp(midi_note+patch->shift,0,127)),patch->level*160,depth,0};
  active[7]=millis()+240u;
  enqueue(e);
 }
@@ -503,6 +521,9 @@ static void weather_transport(uint32_t now){
  for(int ch=0;ch<NC;ch++){
   if(p.mute&(1<<ch))continue;
   int note=weather.pattern[part][ch][beat];
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+  if(!(room_layer_masks[room_layers]&(1u<<ch)))continue;
+#endif
   if(!ch){
    note&=weather.music.drum_mask;
    if(note)sound_at_root(ch,note,root,part,weather.music.style,100);
@@ -708,6 +729,16 @@ static void weather_hud(uint32_t now){
  if(ambientLevel)text(8,35,"AMB",purple,FONT_SMALL);
  if(animalLevel)text(34,35,"CALL",purple,FONT_SMALL);
  if(weather.playing)rect(196,8,7,7,purple);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if((int32_t)(room_controls_until-now)>0){
+  rect(5,151,230,49,RGB(49,30,49));
+  text(8,151,"FX",peach,FONT_SMALL);text(35,151,room_fx_names[room_fx],WHITE,FONT_SMALL);
+  text(124,151,"SEL",peach,FONT_SMALL);text(158,151,room_layer_names[room_layers],WHITE,FONT_SMALL);
+  text(8,168,"ENV",peach,FONT_SMALL);text(42,168,room_env_names[room_env],WHITE,FONT_SMALL);
+  text(124,168,"LFO",peach,FONT_SMALL);text(158,168,room_lfo_names[room_lfo],WHITE,FONT_SMALL);
+  text(8,184,"ARP AIR / REC CALL",purple,FONT_SMALL);
+ }
+#endif
  battery_hud();
 }
 
@@ -1357,6 +1388,10 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"loop_steps")){*v=0;for(int i=0;i<lb_length;i++)*v+=lb_on(lb_track,i);}
  else if(!strcmp(name,"stage_leap"))*v=stageLeap[p.sel]&&millis()-stageLeap[p.sel]<720u;
  else if(!strcmp(name,"stage_y"))*v=f[p.sel].y;
+ else if(!strcmp(name,"room_fx"))*v=room_fx;
+ else if(!strcmp(name,"room_layers"))*v=room_layers;
+ else if(!strcmp(name,"room_env"))*v=room_env;
+ else if(!strcmp(name,"room_lfo"))*v=room_lfo;
  else return 0;
  return 1;
 }
@@ -1419,6 +1454,9 @@ static void panel_lights(uint32_t now){
  if(page==WEATHER){
   available=LIT(BTN_OCT_DOWN)|LIT(BTN_OCT_UP)|LIT(BTN_FX)|LIT(BTN_SEL)|LIT(BTN_ENV)|LIT(BTN_LFO)|LIT(BTN_PLAY);
   if(weather.playing||playing)active|=LIT(BTN_PLAY);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+  available|=LIT(BTN_GLO)|LIT(BTN_ARP)|LIT(BTN_REC);
+#endif
   if(ambientLevel)active|=LIT(BTN_ENV);
   if(animalLevel)active|=LIT(BTN_LFO);
  }else if(page==RADIO){
@@ -1562,10 +1600,20 @@ void loop(void){
    wd=encoder(ENC_KNOB4);if(wd&&!weather_fresh(now)){offlineWind=clamp(offlineWind+wd,0,100);weather.available=0;weather.step=0;}
    /* Dedicated weather controls: FX cycles texture, ENV toggles ambience,
       LFO toggles dog/wildlife level, SEL auditions the selected call. */
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   if(button_pressed(BTN_FX)){room_fx=(room_fx+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_SEL)){room_layers=(room_layers+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_ENV)){room_env=(room_env+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_LFO)){room_lfo=(room_lfo+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_GLO))room_controls_until=now+5500u;
+   if(button_pressed(BTN_ARP)){ambientLevel=ambientLevel?0:35;ambientMode=(ambientMode+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_REC)){animalLevel=45;animalTrigger=1;}
+#else
    if(button_pressed(BTN_FX))ambientMode=(ambientMode+1)%4;
    if(button_pressed(BTN_ENV))ambientLevel=ambientLevel?0:35;
    if(button_pressed(BTN_LFO))animalLevel=animalLevel?0:45;
    if(button_pressed(BTN_SEL)){if(!animalLevel)animalLevel=45;animalTrigger=1;}
+#endif
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
    wd=encoder(ENC_ALGORITHM);
    if(wd){room_patch=wrap(room_patch+wd,COUNT(instruments));lastHud=now-1000u;}
@@ -1598,6 +1646,9 @@ void loop(void){
 #endif
   if(weather.playing)releaseRequested=1;
   ambientLevel=animalLevel=animalTrigger=0;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_audio=0;
+#endif
   weather.playing=0;
   weather.octHeld=0;
   page=SONG_DETAILS;
@@ -1618,6 +1669,9 @@ void loop(void){
   if(page==CATALOG)catalog_stop();
   if(page==HOME&&!skippedBoot){
    page=WEATHER;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_audio=1;room_controls_until=now+5500u;
+#endif
    weather_hud(now);
    lastHud=now;
    panel_lights(now);
