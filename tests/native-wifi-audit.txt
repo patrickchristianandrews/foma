@@ -86,3 +86,26 @@ expect library_edit 1
 tap SAVE
 expect library_count 1
 expect library_kind0 2
+
+# Save and reload a loop from the same persistent library.
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+expect loop_page 1
+tap SAVE
+expect library_edit 1
+tap SAVE
+expect library_count 2
+expect library_kind1 3
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+expect library_catalog 1
+turn SELECT 1
+tap EDIT
+expect loop_page 1
+expect loop_length 16

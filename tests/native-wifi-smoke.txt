@@ -16,3 +16,26 @@ expect library_result -1
 expect store_tries 2
 expect store_writes 1
 expect library_count 1
+
+flash_fail 0
+reboot
+wait 3500
+expect library_count 1
+expect library_first_letter 84
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+expect library_catalog 1
+tap EDIT
+expect library_song_details 1
+tap PLAY
+expect library_playing 1
+peakreset
+wait 1000
+expect peak_db_min -55
+tap SAVE
+expect library_edit 1
+tap SAVE
+expect library_count 2
+expect library_kind1 1

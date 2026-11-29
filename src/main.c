@@ -762,7 +762,7 @@ static void weather_hud(uint32_t now){
   text(124,151,"SEL",peach,FONT_SMALL);text(158,151,room_layer_names[room_layers],WHITE,FONT_SMALL);
   text(8,168,"ENV",peach,FONT_SMALL);text(42,168,room_env_names[room_env],WHITE,FONT_SMALL);
   text(124,168,"LFO",peach,FONT_SMALL);text(158,168,room_lfo_names[room_lfo],WHITE,FONT_SMALL);
-  text(8,184,"ARP AIR / REC CALL",purple,FONT_SMALL);
+  text(8,184,"SAVE SONG / ARP AIR / REC CALL",purple,FONT_SMALL);
  }
 #endif
  battery_hud();
@@ -1431,6 +1431,11 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"library_first_letter"))*v=(int)library_names[0][0];
  else if(!strcmp(name,"library_kind0"))*v=library_kinds[0];
  else if(!strcmp(name,"library_kind1"))*v=library_kinds[1];
+ else if(!strcmp(name,"library_kind2"))*v=library_kinds[2];
+ else if(!strcmp(name,"library_kind3"))*v=library_kinds[3];
+ else if(!strcmp(name,"library_catalog"))*v=page==CATALOG;
+ else if(!strcmp(name,"library_song_details"))*v=page==SONG_DETAILS;
+ else if(!strcmp(name,"library_playing"))*v=playing;
  else if(!strcmp(name,"room_fx"))*v=room_fx;
  else if(!strcmp(name,"room_layers"))*v=room_layers;
  else if(!strcmp(name,"room_env"))*v=room_env;
@@ -1513,7 +1518,7 @@ static SongLibrary *library_read(void){
  }
  return lib;
 }
-static void library_boot(void){SongLibrary *lib=library_read();if(lib){library_index(lib);free(lib);}}
+static void library_boot(void){memset(library_kinds,0,sizeof library_kinds);memset(library_names,0,sizeof library_names);library_edit=0;SongLibrary *lib=library_read();if(lib){library_index(lib);free(lib);}}
 static void library_capture(LibrarySlot *s){
  memset(s,0,sizeof *s);memcpy(s->name,library_name,LIB_NAME);
  SavedMix *mix=&s->mix;
@@ -1542,6 +1547,8 @@ static int library_load_slot(int slot,int play,uint32_t now){
   if(s->length!=4&&s->length!=8&&s->length!=16){free(lib);return 0;}
   lb_stop();lb_ready=1;lb_length=s->length;lb_bpm=clamp(s->mix.song.session.project.bpm,60,180);
   memcpy(lb_notes,s->mix.song.session.project.pat[0],sizeof lb_notes);
+  for(int ch=0;ch<NC;ch++)chooseInstrument(ch,s->mix.song.session.presets[ch]);
+  memcpy(sectionMix,s->mix.sound,sizeof sectionMix);
   lb_cursor=lb_step=lb_track=lb_note=0;lb_undo_track=-1;page=LOOP_BUILDER;
   if(play){lb_playing=1;lb_due=now;lb_rem=0;}
  }else{
@@ -1597,7 +1604,7 @@ static int library_input(uint32_t now){
   }else library_result=-1;
   library_edit=0;library_notice=now+2200u;lastHud=now-1000u;return 1;
  }
- library_draw();return 1;
+ if(now-lastHud>=100u){lastHud=now;library_draw();}return 1;
 }
 static void library_feedback(uint32_t now){
  if((int32_t)(library_notice-now)>0){const char *msg=library_result==1?"SAVED TO SONG LIBRARY":"SAVE FAILED - RETRY";rect(0,201,240,18,BLACK);text(5,202,msg,library_result==1?RGB(140,255,180):RGB(255,120,120),FONT_SMALL);}
