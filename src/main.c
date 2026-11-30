@@ -307,6 +307,9 @@ void audio(int32_t *out,uint32_t frames){
 #endif
  mix_sample(drums,drumPan,&sum,&left,&right);
  /* Separate optional weather ambience and dog/bird calls. */
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(!room_audio||ambientLevel<50){stormThunder=0;storm_trigger=0;}
+#endif
  if(ambientLevel||animalLevel||animalRemaining){
   ambientRng^=ambientRng<<13;ambientRng^=ambientRng>>17;ambientRng^=ambientRng<<5;
   int32_t white=(int32_t)(ambientRng>>17)-16384;
@@ -324,7 +327,7 @@ void audio(int32_t *out,uint32_t frames){
      if(storm_trigger){storm_trigger=0;stormThunder=65536;}
      if(stormThunder>0){
       int32_t envelope=stormThunder>60000?(65536-stormThunder)/16:stormThunder/32;
-      rain+=(ambientLow*3+stormLow/2)*envelope*(a-25)/262144;
+      rain+=((ambientLow*3+stormLow/2)*envelope/4096)*(a-25)/64;
       stormThunder-=2+stormThunder/16384;
      }
     }else {storm_trigger=0;stormThunder=0;}
