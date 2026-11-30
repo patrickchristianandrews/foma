@@ -6,6 +6,11 @@
 #include "../platform/fm1.h"
 #include "app.h"
 #include "offworld/engine.h"
+/* The pinned DSP has eight soundscapes; the visual quest has fifteen.
+ * Reuse its existing soundscapes for new worlds, without DSP allocations. */
+#define QUEST_WORLDS 15
+#define ALL_WORLD_MASK ((1u<<QUEST_WORLDS)-1u)
+static int soundscape(int world){return world%NWORLD;}
 extern int lw_offworld_alloc(void);
 extern unsigned lw_offworld_failed_bytes(void);
 extern void lw_offworld_free(void);
@@ -47,16 +52,16 @@ static void event_reset(uint32_t now);
 static void film_cut(uint32_t now,int next){
  scene=next;cut_at=now;cut_count++;seen_worlds|=1u<<scene;
  film_seed=world_hash(film_seed+now+cut_count);cut_due=now+18000u+film_seed%17000u;
- event_reset(now);eng_world(scene,world_level/100.0f);
+ event_reset(now);eng_world(soundscape(scene),world_level/100.0f);
 }
 static void film_auto(uint32_t now){
  if(!auto_cut||event_kind||success_active(now)||(int32_t)(now-cut_due)<0)return;
- /* Random order without repeats until all eight worlds have been visited. */
- unsigned choices=(~seen_worlds)&((1u<<NWORLD)-1u);
- if(!choices){seen_worlds=1u<<scene;choices=(~seen_worlds)&((1u<<NWORLD)-1u);}
+ /* Random order without repeats until all fifteen worlds have been visited. */
+ unsigned choices=(~seen_worlds)&((1u<<QUEST_WORLDS)-1u);
+ if(!choices){seen_worlds=1u<<scene;choices=(~seen_worlds)&((1u<<QUEST_WORLDS)-1u);}
  film_seed=world_hash(film_seed+now+1u);
- int next=(int)(film_seed%NWORLD);
- for(int i=0;i<NWORLD;i++,next=(next+1)%NWORLD)if(choices&(1u<<next)){film_cut(now,next);break;}
+ int next=(int)(film_seed%QUEST_WORLDS);
+ for(int i=0;i<QUEST_WORLDS;i++,next=(next+1)%QUEST_WORLDS)if(choices&(1u<<next)){film_cut(now,next);break;}
 }
 static void event_reset(uint32_t now){event_kind=0;event_earned=event_boss=success_boss=0;success_until=0;event_at=now;event_phase_mask=0;event_next=now+6000u+world_hash(now+scene)%7000u;}
 static void event_start(uint32_t now,int key){
@@ -77,11 +82,11 @@ static void event_start(uint32_t now,int key){
 static void earned_event(uint32_t now){
  event_start(now,scene);if(event_kind)event_earned=1;
 }
-/* Eight short interactive music lessons. Pitch classes follow MIDI C=0.
+/* Fifteen interactive music lessons. Pitch classes follow MIDI C=0.
  * Physical keyboard input is evaluated, never synthetic EPIC harmonies. */
 #define PC(n) (1u<<(n))
 #define TRI(r,a,b) (PC(r)|PC(a)|PC(b))
-static const uint16_t lesson_steps[NWORLD][8]={
+static const uint16_t lesson_steps[QUEST_WORLDS][16]={
  {PC(0),PC(2),PC(4),PC(7)},
  {PC(0),PC(2),PC(4),PC(5),PC(7),PC(9),PC(11),PC(0)},
  {PC(9),PC(11),PC(0),PC(2),PC(4),PC(5),PC(7),PC(9)},
@@ -89,13 +94,20 @@ static const uint16_t lesson_steps[NWORLD][8]={
  {PC(0),PC(0),PC(0),PC(0)},
  {PC(0),PC(7),PC(2),PC(9),PC(4),PC(11)},
  {TRI(9,0,4),TRI(5,9,0),TRI(0,4,7),TRI(7,11,2)},
- {PC(0),PC(0),PC(7),PC(7),PC(9),PC(9),PC(7),PC(4)}
+ {PC(0),PC(0),PC(7),PC(7),PC(9),PC(9),PC(7),PC(4)},
+ {PC(0),PC(3),PC(5),PC(7),PC(10),PC(7),PC(5),PC(3)},
+ {PC(0),PC(1),PC(2),PC(3),PC(4),PC(5),PC(6),PC(7),PC(8),PC(9),PC(10),PC(11)},
+ {TRI(2,5,9),TRI(7,11,2),TRI(0,4,7),TRI(9,0,4),TRI(5,9,0),TRI(7,11,2)},
+ {PC(0),PC(2),PC(4),PC(7),TRI(0,4,7),PC(9),PC(7),PC(4),TRI(5,9,0),TRI(7,11,2)},
+ {PC(2),PC(5),PC(9),PC(0),PC(4),PC(7),PC(11),PC(2),PC(6),PC(9)},
+ {TRI(2,5,9),TRI(5,9,0),TRI(0,4,7),TRI(7,11,2),TRI(9,0,4),TRI(4,7,11),TRI(5,9,0),TRI(7,11,2)},
+ {PC(0),PC(4),PC(7),TRI(0,4,7),PC(2),PC(5),PC(9),TRI(2,5,9),PC(11),PC(7),TRI(7,11,2),TRI(0,4,7)}
 };
-static const uint8_t lesson_lengths[NWORLD]={4,8,8,3,4,6,4,8};
-/* Guardian trials: each world has a harder second sequence. Later worlds
+static const uint8_t lesson_lengths[QUEST_WORLDS]={4,8,8,3,4,6,4,8,8,12,6,10,10,8,12};
+/* Guardian trials: every third world has a harder second sequence. Later worlds
  * demand tighter transitions, longer holds, chromatic fifths and triads.
  * All targets fit the existing physical keyboard and pitch-class grader. */
-static const uint16_t boss_steps[NWORLD][8]={
+static const uint16_t boss_steps[QUEST_WORLDS][16]={
  {PC(0),PC(4),PC(7),PC(2),PC(0)},
  {PC(0),PC(11),PC(9),PC(7),PC(5),PC(4),PC(2),PC(0)},
  {PC(9),PC(7),PC(5),PC(4),PC(2),PC(0),PC(11),PC(9)},
@@ -103,18 +115,25 @@ static const uint16_t boss_steps[NWORLD][8]={
  {PC(0),PC(2),PC(0),PC(4),PC(0),PC(7)},
  {PC(0),PC(7),PC(2),PC(9),PC(4),PC(11),PC(6),PC(1)},
  {TRI(9,0,4),TRI(7,11,2),TRI(5,9,0),TRI(0,4,7),TRI(9,0,4)},
- {PC(0),PC(4),PC(7),TRI(0,4,7),PC(9),PC(11),TRI(7,11,2),TRI(0,4,7)}
+ {PC(0),PC(4),PC(7),TRI(0,4,7),PC(9),PC(11),TRI(7,11,2),TRI(0,4,7)},
+ {PC(0),PC(3),PC(5),PC(7),TRI(0,3,7),PC(10),PC(5),TRI(5,8,0),PC(7),TRI(7,11,2),TRI(0,3,7)},
+ {0},
+ {0},
+ {TRI(0,4,7),PC(2),PC(4),TRI(5,9,0),PC(6),PC(7),TRI(7,11,2),PC(9),PC(11),TRI(9,0,4),TRI(5,9,0),TRI(0,4,7)},
+ {0},
+ {0},
+ {PC(0),PC(4),PC(7),TRI(0,4,7),PC(1),PC(6),TRI(2,5,9),PC(9),TRI(5,9,0),PC(11),TRI(7,11,2),TRI(9,0,4),PC(8),PC(4),TRI(4,8,11),TRI(0,4,7)}
 };
-static const uint8_t boss_lengths[NWORLD]={5,8,8,4,6,8,5,8};
-static const char *const boss_names[NWORLD]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
-/* Chapters end at worlds 3, 6, and 8 (the final two-world chapter). */
-#define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<7))
+static const uint8_t boss_lengths[QUEST_WORLDS]={5,8,8,4,6,8,5,8,11,0,0,12,0,0,16};
+static const char *const boss_names[QUEST_WORLDS]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR","ECHO TITAN","","","CHRONO KING","","","VOID EMPEROR"};
+/* Five complete chapters, exactly three worlds per boss. */
+#define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<8)|(1u<<11)|(1u<<14))
 static int boss_stage;
 static int chapter_boss(void){return (BOSS_WORLD_MASK&(1u<<scene))!=0;}
 static unsigned boss_done;
 static uint32_t boss_due;
 
-static const char *const lesson_names[NWORLD]={"FIND THE NOTES","C MAJOR SCALE","A MINOR SCALE","MAJOR TRIADS","STEADY BEAT","PERFECT FIFTHS","CHORD JOURNEY","MELODY MISSION"};
+static const char *const lesson_names[QUEST_WORLDS]={"FIND THE NOTES","C MAJOR SCALE","A MINOR SCALE","MAJOR TRIADS","STEADY BEAT","PERFECT FIFTHS","CHORD JOURNEY","MELODY MISSION","BLUES ECHO","CHROMATIC RUN","MINOR CADENCE","MELODY + CHORD","ARPEGGIO RUN","CHORD CIRCUIT","FINAL RESONANCE"};
 static const char *const pitch_names[12]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 static int lesson,lesson_step,lesson_wait,lesson_release,lesson_feedback,lesson_streak,learn_on;
 static unsigned lesson_score,lesson_done;
@@ -127,7 +146,7 @@ static int lesson_chord_root(void){
  return 0;
 }
 static int lesson_chord_third(void){int r=lesson_chord_root();return (r+((lesson_target()&PC((r+3)%12))?3:4))%12;}
-static unsigned boss_window(void){return 2200u-(unsigned)scene*140u;}
+static unsigned boss_window(void){return scene<8?2200u-(unsigned)scene*140u:1200u-(unsigned)(scene-8)*50u;}
 static unsigned boss_hold(int chord,int partial){
  if(scene==4&&!chord)return 200u;
  if(chord)return partial?300u:800u+(unsigned)scene*30u;
@@ -248,8 +267,8 @@ static void lesson_input(uint32_t now,uint32_t pressed){
    /* A chapter guardian is cleared only after its complete rendered encounter.
     * Ordinary worlds advance after their normal earned abduction. */
    if(boss_stage&&!(boss_done&(1u<<scene))){lesson_reset_step();lesson_release=1;return;}
-   if(lesson_done==255u&&boss_done==BOSS_WORLD_MASK){lesson_wait=2;return;}
-   boss_stage=0;film_cut(now,(scene+1)%NWORLD);lesson_reset_step();lesson_release=1;backing_restart(now);
+   if(lesson_done==ALL_WORLD_MASK&&boss_done==BOSS_WORLD_MASK){lesson_wait=2;return;}
+   boss_stage=0;film_cut(now,(scene+1)%QUEST_WORLDS);lesson_reset_step();lesson_release=1;backing_restart(now);
   }
   return;
  }
@@ -329,7 +348,7 @@ void lw_offworld_input(void){
  if(button_pressed(BTN_ENV))lesson_toggle(now);
  if(button_pressed(BTN_LFO))backing_cycle(now);
  if(!lesson&&button_pressed(BTN_FX)){world_page=!world_page;hold_reset();}
- if(world_page&&button_pressed(BTN_SEL))film_cut(now,(scene+1)%NWORLD);
+ if(world_page&&button_pressed(BTN_SEL))film_cut(now,(scene+1)%QUEST_WORLDS);
  if(world_page&&button_pressed(BTN_GLO)){auto_cut=!auto_cut;cut_due=now+18000u+film_seed%17000u;}
  if(event_kind&&now-event_at>=EVENT_MS&&((event_phase_mask&15u)==15u||now-event_at>=EVENT_MS+1800u)){
   if(event_earned&&(event_phase_mask&15u)==15u){
@@ -343,10 +362,10 @@ void lw_offworld_input(void){
  if(d)select_preset(preset+d);
  for(int i=0;i<4;i++)if((d=encoder(knobs[i]))){
   if(!world_page){macros[i]=(uint8_t)bound((int)macros[i]+d,0,127);sound();}
-  else if(i==0){world_level=bound(world_level+d,0,100);eng_world(scene,world_level/100.0f);}
+  else if(i==0){world_level=bound(world_level+d,0,100);eng_world(soundscape(scene),world_level/100.0f);}
   else if(i==1){idle_events=d>0;event_next=now+12000u+world_hash(now+scene)%16000u;}
   else if(i==2)logs_on=d>0;
-  else {int next=(scene+d%NWORLD+NWORLD)%NWORLD;if(next!=scene)film_cut(now,next);}
+  else {int next=(scene+d%QUEST_WORLDS+QUEST_WORLDS)%QUEST_WORLDS;if(next!=scene)film_cut(now,next);}
  }
  if((d=encoder(ENC_SELECT))){tone=bound(tone+d,-64,64);sound();}
  if((d=encoder(ENC_ALGORITHM))){vib=bound(vib+d,0,127);sound();}
@@ -392,7 +411,7 @@ void lw_offworld_input(void){
 }
 /* Alien horizons: procedural primitives only, no additional heap or assets. */
 static unsigned world_hash(unsigned n){n^=n>>16;n*=0x7feb352du;n^=n>>15;return n;}
-static const char *const worlds[NWORLD]={"RING WORLD","SPORE FOREST","VOID NEBULA","CRYSTAL SEA","LAVA MOON","SIGNAL PLANET","ALIEN RUINS","ICE ORBIT"};
+static const char *const worlds[QUEST_WORLDS]={"RING WORLD","SPORE FOREST","VOID NEBULA","CRYSTAL SEA","LAVA MOON","SIGNAL PLANET","ALIEN RUINS","ICE ORBIT","ECHO CANYON","NEON METROPOLIS","GRAVITY GARDEN","CHRONO STATION","QUANTUM REEF","OBSIDIAN TEMPLE","VOID THRONE"};
 static void orb(int x,int y,int r,uint16_t color){
  int d=0;
  for(int j=r;j>=0;j--){
@@ -529,6 +548,9 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
   {int mx=210-(int)(age*180u/EVENT_MS),my=56+(int)(age*29u/EVENT_MS);
    line(mx,my,mx+18,my-5,ink);orb(mx,my,3,WHITE);}
   break;
+ default: /* New worlds: distinct resonance colors and rising particles. */
+  for(int i=0;i<6;i++){int xx=x-18+i*7,yy=110-(int)((age/40u+i*13u)%54u);orb(xx,yy,1+(scene+i)%3,ink);}
+  break;
  }
  /* All worlds share a full capture sequence alongside their unique effect. */
  if(event_kind!=1&&event_kind!=2&&event_kind!=4){
@@ -540,8 +562,8 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  }
 }
 static void alien_draw(uint32_t now){
- static const uint16_t sky[NWORLD]={RGB(12,14,48),RGB(12,42,25),RGB(30,9,48),RGB(6,32,55),RGB(52,14,10),RGB(15,22,43),RGB(34,11,36),RGB(10,28,50)};
- static const uint16_t glow[NWORLD]={RGB(80,220,255),RGB(100,255,120),RGB(230,120,255),RGB(70,255,210),RGB(255,140,60),RGB(210,235,100),RGB(255,100,200),RGB(150,220,255)};
+ static const uint16_t sky[QUEST_WORLDS]={RGB(12,14,48),RGB(12,42,25),RGB(30,9,48),RGB(6,32,55),RGB(52,14,10),RGB(15,22,43),RGB(34,11,36),RGB(10,28,50),RGB(38,17,35),RGB(18,12,49),RGB(14,42,38),RGB(38,24,12),RGB(12,27,54),RGB(37,12,24),RGB(17,8,36)};
+ static const uint16_t glow[QUEST_WORLDS]={RGB(80,220,255),RGB(100,255,120),RGB(230,120,255),RGB(70,255,210),RGB(255,140,60),RGB(210,235,100),RGB(255,100,200),RGB(150,220,255),RGB(255,180,120),RGB(255,105,215),RGB(150,255,180),RGB(255,217,105),RGB(80,240,220),RGB(255,110,100),RGB(215,160,255)};
  uint16_t ink=glow[scene],dark=RGB(12,18,30),far=RGB(40,42,66);
  int pulse=bound((int)(eng_level()*30.0f),0,30);
  rect(4,46,232,91,sky[scene]);stars(now,50,38,scene,ink);rect(4,130,232,7,dark);
@@ -591,6 +613,31 @@ static void alien_draw(uint32_t now){
    line(x-10,130,x,130-h,ink);line(x,130-h,x+11,130,WHITE);line(x,130-h,x,130,far);}
   for(int x=8;x<229;x+=5){int y=63+((sine((uint32_t)x*0x03000000u+now*140000u)*7)>>15);rect(x,y,5,2,ink);}
   for(int i=0;i<12;i++){unsigned h=world_hash(i+7u);pixel(8+(int)(h%220u),53+(int)(((h>>12)+now/110u)%74u),WHITE);}break;
+ case 8: /* echo canyon: layered rock and traveling resonance */
+  for(int i=0;i<7;i++){int x=18+i*34,h=24+(int)(world_hash(i+81u)%42u);
+   for(int j=0;j<h;j+=3){int w=7+j/2;rect(x-w/2,130-h+j,w,3,j%9?far:ink);}
+  }for(int i=0;i<4;i++){int r=5+(int)((now/90u+i*10u)%32u);line(120-r,96-r/3,120+r,96-r/3,ink);}break;
+ case 9: /* neon metropolis */
+  skyline(130,now,ink,pulse);for(int i=0;i<5;i++){int x=12+(int)((now/24u+i*46u)%215u);flying_car(x,80+i%3*12,ink);}break;
+ case 10: /* gravity garden: floating islands and roots */
+  for(int i=0;i<5;i++){int x=24+i*48,y=87+(int)((now/190u+i*13u)%18u);
+   rect(x-16,y,33,6,ink);line(x-16,y+6,x,y+20,far);line(x,y+20,x+16,y+6,far);
+   line(x,y,x,y-17,ink);orb(x,y-18,7,ink);orb(x+5,y-23,4,WHITE);}break;
+ case 11: /* chrono station: rotating clocklike orbital gates */
+  for(int i=0;i<3;i++){int x=40+i*80;orb(x,95,24,ink);orb(x,95,21,sky[scene]);
+   for(int j=0;j<8;j++){uint32_t p=(uint32_t)j*0x20000000u;int dx=(sine(p+0x40000000u)*19)>>15,dy=(sine(p)*19)>>15;pixel(x+dx,95+dy,WHITE);}
+   uint32_t p=now*900000u+i*0x30000000u;line(x,95,x+((sine(p+0x40000000u)*17)>>15),95+((sine(p)*17)>>15),ink);}break;
+ case 12: /* quantum reef: luminous coral and wave particles */
+  for(int i=0;i<8;i++){int x=15+i*30,h=15+(int)(world_hash(i+119u)%35u);
+   line(x,130,x,130-h,ink);for(int j=0;j<3;j++){int y=125-j*h/4;line(x,y,x-8,y-7,ink);line(x,y,x+9,y-9,WHITE);}}
+  for(int i=0;i<8;i++){int x=8+(int)((now/65u+i*29u)%222u);orb(x,70+i%4*9,2,ink);}break;
+ case 13: /* obsidian temple: dark stepped towers and red energy gates */
+  for(int i=0;i<3;i++){int x=44+i*76;for(int j=0;j<6;j++){int w=10+j*10;rect(x-w/2,72+j*9,w,9,dark);line(x-w/2,72+j*9,x+w/2,72+j*9,ink);}frame(x-9,108,19,22,ink);}
+  for(int i=0;i<8;i++)pixel(12+i*30,127-(int)((now/100u+i)%9u),WHITE);break;
+ case 14: /* void throne: monumental palace, orbital crown */
+  orb(120,79,28,ink);orb(120,79,24,sky[scene]);orb(120,79,13,far);
+  for(int i=0;i<5;i++){int x=24+i*48,h=28+(i==2?34:0);rect(x-12,130-h,25,h,dark);frame(x-12,130-h,25,h,ink);line(x-12,130-h,x,120-h,ink);line(x,120-h,x+12,130-h,ink);}
+  for(int i=0;i<9;i++){int x=12+i*27;int y=60+((sine(now*700000u+i*0x18000000u)*9)>>15);pixel(x,y,WHITE);}break;
  }
  int ship=ship_x(now);
  int bob=(int)((now/160u)%8u),sy=59+(bob>4?8-bob:bob);
@@ -646,7 +693,7 @@ static void alien_draw(uint32_t now){
  if(!event_kind&&since<4000u&&(!cut_count||since>=1000u)){char tag[24];unsigned n=(cut_count?since-1000u:since)/80u,k=0;while(k<n&&k<sizeof(tag)-1&&worlds[scene][k]){tag[k]=worlds[scene][k];k++;}tag[k]=0;
   rect(6,48,140,13,BLACK);text(9,48,tag,ink,FONT_SMALL);}
  if(!event_kind&&logs_on&&since>=4000u&&since<7500u){
-  static const char *const log[NWORLD]={"CITY SIGNAL LOCKED","LIFEFORM DETECTED","ORBITAL LINK ONLINE","CRYSTAL RESONANCE","THERMAL ANOMALY","SIGNAL ACQUIRED","PORTAL ACTIVITY","ICE FIELD AHEAD"};
+  static const char *const log[QUEST_WORLDS]={"CITY SIGNAL LOCKED","LIFEFORM DETECTED","ORBITAL LINK ONLINE","CRYSTAL RESONANCE","THERMAL ANOMALY","SIGNAL ACQUIRED","PORTAL ACTIVITY","ICE FIELD AHEAD","ECHO RETURNED","CITY GRID ONLINE","GRAVITY REVERSAL","TIME SIGNAL LOCK","REEF RESONANCE","TEMPLE AWAKENS","FINAL SIGNAL"};
   char msg[24];unsigned n=(since-4000u)/65u,k=0;while(k<n&&k<sizeof(msg)-1&&log[scene][k]){msg[k]=log[scene][k];k++;}msg[k]=0;
   rect(6,48,165,13,BLACK);text(9,48,msg,ink,FONT_SMALL);
  }
@@ -757,7 +804,8 @@ void lw_offworld_draw(void){
  static const char *const labels[4]={"K1 SWELL","K2 DRIFT","K3 SPACE","K4 RAIN"};
  static const char *const world_labels[4]={"K1 AMBI","K2 EVENT","K3 LOGS","K4 WORLD"};
  uint32_t now=millis();
- text(8,25,world_page?"WORLD SETTINGS":backing_style?backing_names[backing_style]:lesson?"ALIEN MUSIC QUEST":names[preset],pink,FONT_SMALL);
+ text(8,25,world_page?"WORLD SETTINGS":lesson?"ALIEN MUSIC QUEST":backing_style?backing_names[backing_style]:names[preset],pink,FONT_SMALL);
+ if(lesson){char level[12];format_int(level,scene+1);text(207,25,level,neon,FONT_SMALL);}
  alien_draw(now);
  if(success_active(now)){
   const char *msg=success_boss?(scene==2?"RICK ROSS ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
@@ -782,7 +830,7 @@ void lw_offworld_draw(void){
   if(world_page){
    if(i==0){v=world_level*127/100;format_int(val,world_level);}
    else if(i==1||i==2){int on=i==1?idle_events:logs_on;v=on?127:0;strcpy(val,on?"ON":"OFF");}
-   else {v=scene*127/(NWORLD-1);format_int(val,scene+1);}
+   else {v=scene*127/(QUEST_WORLDS-1);format_int(val,scene+1);}
   }else format_int(val,v);
   text(x,156,world_page?world_labels[i]:labels[i],WHITE,FONT_SMALL);
   rect(x,170,52,5,RGB(40,48,64));rect(x,170,52*v/127,5,neon);

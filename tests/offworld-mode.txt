@@ -103,15 +103,85 @@ expect offworld_event 8
 expect peak_db_min -55
 wait 4900
 expect offworld_event 0
-expect offworld_rendered_worlds 255
-expect offworld_rendered_events 255
-expect offworld_completed_events 255
-expect offworld_abductions 255
+tap SEL
+expect offworld_scene 8
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 9
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 9
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 10
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 10
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 11
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 11
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 12
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 12
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 13
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 13
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 14
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+tap SEL
+expect offworld_scene 14
+expect offworld_event 0
+peakreset
+tapkey w0
+wait 600
+expect offworld_event 15
+expect peak_db_min -55
+wait 4900
+expect offworld_event 0
+expect offworld_rendered_worlds 32767
+expect offworld_rendered_events 32767
+expect offworld_completed_events 32767
+expect offworld_abductions 32767
 tap SEL
 expect offworld_scene 0
-expect offworld_cuts 8
+expect offworld_cuts 15
 wait 150
-expect offworld_glitch_worlds 255
+expect offworld_glitch_worlds 32767
 turn K2 -1
 expect offworld_idle_events 0
 turn K4 1
@@ -166,7 +236,7 @@ expect offworld_glitch_worlds >0
 tap HOME
 expect offworld_active 0
 
-# Music Quest: actual keyboard pitches, wrong note, all eight missions, rhythm, triads and escape.
+# Music Quest: actual keyboard pitches, wrong note, all fifteen missions, rhythm, triads and escape.
 tap HOME
 tap HOME
 tap HOME
@@ -606,13 +676,266 @@ expect offworld_lesson_done 255
 expect offworld_lesson_wait 1
 expect native_key_lights 0
 wait 7200
-expect offworld_scene 7
+expect offworld_boss_count 2
+expect offworld_boss_done 36
+expect offworld_scene 8
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 7 down
+wait 650
+key 7 up
+wait 50
+key 10 down
+wait 650
+key 10 up
+wait 50
+key 12 down
+wait 650
+key 12 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 17 down
+wait 650
+key 17 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 12 down
+wait 650
+key 12 up
+wait 50
+key 10 down
+wait 650
+key 10 up
+wait 50
+expect offworld_lesson_step 8
+expect offworld_lesson_done 511
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_scene 8
 expect offworld_boss 1
 expect offworld_lesson_step 0
 expect offworld_boss_done 36
 key 7 down
+wait 1000
+key 7 up
+wait 50
+key 10 down
+wait 1000
+key 10 up
+wait 50
+key 12 down
+wait 1000
+key 12 up
+wait 50
+key 14 down
+wait 1000
+key 14 up
+wait 50
+key 7 down
+wait 320
+key 10 down
+wait 320
+key 14 down
+wait 1300
+key 7 up
+key 10 up
+key 14 up
+wait 50
+key 17 down
+wait 1000
+key 17 up
+wait 50
+key 12 down
+wait 1000
+key 12 up
+wait 50
+key 12 down
+wait 320
+key 15 down
+wait 320
+key 7 down
+wait 1300
+key 12 up
+key 15 up
+key 7 up
+wait 50
+key 14 down
+wait 1000
+key 14 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 1300
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 7 down
+wait 320
+key 10 down
+wait 320
+key 14 down
+wait 1300
+key 7 up
+key 10 up
+key 14 up
+wait 50
+expect offworld_lesson_step 11
+expect offworld_boss_event 1
+expect offworld_lesson_wait 1
+wait 5500
+expect offworld_boss_success 1
+expect offworld_boss_count 3
+expect offworld_boss_done 292
+wait 1700
+expect offworld_scene 9
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 7 down
 wait 650
 key 7 up
+wait 50
+key 8 down
+wait 650
+key 8 up
+wait 50
+key 9 down
+wait 650
+key 9 up
+wait 50
+key 10 down
+wait 650
+key 10 up
+wait 50
+key 11 down
+wait 650
+key 11 up
+wait 50
+key 12 down
+wait 650
+key 12 up
+wait 50
+key 13 down
+wait 650
+key 13 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 15 down
+wait 650
+key 15 up
+wait 50
+key 16 down
+wait 650
+key 16 up
+wait 50
+key 17 down
+wait 650
+key 17 up
+wait 50
+key 18 down
+wait 650
+key 18 up
+wait 50
+expect offworld_lesson_step 12
+expect offworld_lesson_done 1023
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_boss_count 3
+expect offworld_boss_done 292
+expect offworld_scene 10
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 9 down
+wait 320
+key 12 down
+wait 320
+key 16 down
+wait 650
+key 9 up
+key 12 up
+key 16 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 650
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 650
+key 7 up
+key 11 up
+key 14 up
+wait 50
+key 16 down
+wait 320
+key 7 down
+wait 320
+key 11 down
+wait 650
+key 16 up
+key 7 up
+key 11 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 650
+key 12 up
+key 16 up
+key 7 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 650
+key 14 up
+key 18 up
+key 9 up
+wait 50
+expect offworld_lesson_step 6
+expect offworld_lesson_done 2047
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_boss_count 3
+expect offworld_boss_done 292
+expect offworld_scene 11
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 7 down
+wait 650
+key 7 up
+wait 50
+key 9 down
+wait 650
+key 9 up
 wait 50
 key 11 down
 wait 650
@@ -627,7 +950,7 @@ wait 320
 key 11 down
 wait 320
 key 14 down
-wait 1100
+wait 650
 key 7 up
 key 11 up
 key 14 up
@@ -636,43 +959,478 @@ key 16 down
 wait 650
 key 16 up
 wait 50
-key 18 down
+key 14 down
 wait 650
-key 18 up
+key 14 up
+wait 50
+key 11 down
+wait 650
+key 11 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 650
+key 12 up
+key 16 up
+key 7 up
 wait 50
 key 14 down
 wait 320
 key 18 down
 wait 320
-key 21 down
-wait 1100
+key 9 down
+wait 650
 key 14 up
 key 18 up
-key 21 up
+key 9 up
+wait 50
+expect offworld_lesson_step 10
+expect offworld_lesson_done 4095
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_scene 11
+expect offworld_boss 1
+expect offworld_lesson_step 0
+expect offworld_boss_done 292
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 1300
+key 7 up
+key 11 up
+key 14 up
+wait 50
+key 9 down
+wait 1000
+key 9 up
+wait 50
+key 11 down
+wait 1000
+key 11 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 1300
+key 12 up
+key 16 up
+key 7 up
+wait 50
+key 13 down
+wait 1000
+key 13 up
+wait 50
+key 14 down
+wait 1000
+key 14 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 1300
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 16 down
+wait 1000
+key 16 up
+wait 50
+key 18 down
+wait 1000
+key 18 up
+wait 50
+key 16 down
+wait 320
+key 7 down
+wait 320
+key 11 down
+wait 1300
+key 16 up
+key 7 up
+key 11 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 1300
+key 12 up
+key 16 up
+key 7 up
 wait 50
 key 7 down
 wait 320
 key 11 down
 wait 320
 key 14 down
-wait 1100
+wait 1300
 key 7 up
 key 11 up
 key 14 up
 wait 50
-expect offworld_lesson_step 8
+expect offworld_lesson_step 12
 expect offworld_boss_event 1
 expect offworld_lesson_wait 1
 wait 5500
 expect offworld_boss_success 1
-expect offworld_boss_count 3
-expect offworld_boss_done 164
+expect offworld_boss_count 4
+expect offworld_boss_done 2340
+wait 1700
+expect offworld_scene 12
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 9 down
+wait 650
+key 9 up
+wait 50
+key 12 down
+wait 650
+key 12 up
+wait 50
+key 16 down
+wait 650
+key 16 up
+wait 50
+key 7 down
+wait 650
+key 7 up
+wait 50
+key 11 down
+wait 650
+key 11 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 18 down
+wait 650
+key 18 up
+wait 50
+key 9 down
+wait 650
+key 9 up
+wait 50
+key 13 down
+wait 650
+key 13 up
+wait 50
+key 16 down
+wait 650
+key 16 up
+wait 50
+expect offworld_lesson_step 10
+expect offworld_lesson_done 8191
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_boss_count 4
+expect offworld_boss_done 2340
+expect offworld_scene 13
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 9 down
+wait 320
+key 12 down
+wait 320
+key 16 down
+wait 650
+key 9 up
+key 12 up
+key 16 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 650
+key 12 up
+key 16 up
+key 7 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 650
+key 7 up
+key 11 up
+key 14 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 650
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 16 down
+wait 320
+key 7 down
+wait 320
+key 11 down
+wait 650
+key 16 up
+key 7 up
+key 11 up
+wait 50
+key 11 down
+wait 320
+key 14 down
+wait 320
+key 18 down
+wait 650
+key 11 up
+key 14 up
+key 18 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 650
+key 12 up
+key 16 up
+key 7 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 650
+key 14 up
+key 18 up
+key 9 up
+wait 50
+expect offworld_lesson_step 8
+expect offworld_lesson_done 16383
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_boss_count 4
+expect offworld_boss_done 2340
+expect offworld_scene 14
+expect offworld_boss 0
+expect offworld_lesson_step 0
+key 7 down
+wait 650
+key 7 up
+wait 50
+key 11 down
+wait 650
+key 11 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 650
+key 7 up
+key 11 up
+key 14 up
+wait 50
+key 9 down
+wait 650
+key 9 up
+wait 50
+key 12 down
+wait 650
+key 12 up
+wait 50
+key 16 down
+wait 650
+key 16 up
+wait 50
+key 9 down
+wait 320
+key 12 down
+wait 320
+key 16 down
+wait 650
+key 9 up
+key 12 up
+key 16 up
+wait 50
+key 18 down
+wait 650
+key 18 up
+wait 50
+key 14 down
+wait 650
+key 14 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 650
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 650
+key 7 up
+key 11 up
+key 14 up
+wait 50
+expect offworld_lesson_step 12
+expect offworld_lesson_done 32767
+expect offworld_lesson_wait 1
+expect native_key_lights 0
+wait 7200
+expect offworld_scene 14
+expect offworld_boss 1
+expect offworld_lesson_step 0
+expect offworld_boss_done 2340
+key 7 down
+wait 1000
+key 7 up
+wait 50
+key 11 down
+wait 1000
+key 11 up
+wait 50
+key 14 down
+wait 1000
+key 14 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 1300
+key 7 up
+key 11 up
+key 14 up
+wait 50
+key 8 down
+wait 1000
+key 8 up
+wait 50
+key 13 down
+wait 1000
+key 13 up
+wait 50
+key 9 down
+wait 320
+key 12 down
+wait 320
+key 16 down
+wait 1300
+key 9 up
+key 12 up
+key 16 up
+wait 50
+key 16 down
+wait 1000
+key 16 up
+wait 50
+key 12 down
+wait 320
+key 16 down
+wait 320
+key 7 down
+wait 1300
+key 12 up
+key 16 up
+key 7 up
+wait 50
+key 18 down
+wait 1000
+key 18 up
+wait 50
+key 14 down
+wait 320
+key 18 down
+wait 320
+key 9 down
+wait 1300
+key 14 up
+key 18 up
+key 9 up
+wait 50
+key 16 down
+wait 320
+key 7 down
+wait 320
+key 11 down
+wait 1300
+key 16 up
+key 7 up
+key 11 up
+wait 50
+key 15 down
+wait 1000
+key 15 up
+wait 50
+key 11 down
+wait 1000
+key 11 up
+wait 50
+key 11 down
+wait 320
+key 15 down
+wait 320
+key 18 down
+wait 1300
+key 11 up
+key 15 up
+key 18 up
+wait 50
+key 7 down
+wait 320
+key 11 down
+wait 320
+key 14 down
+wait 1300
+key 7 up
+key 11 up
+key 14 up
+wait 50
+expect offworld_lesson_step 16
+expect offworld_boss_event 1
+expect offworld_lesson_wait 1
+wait 5500
+expect offworld_boss_success 1
+expect offworld_boss_count 5
+expect offworld_boss_done 18724
 wait 1700
 expect offworld_lesson_wait 2
 expect native_key_lights 0
-expect offworld_lesson_score 930
-expect offworld_success_count 11
-expect offworld_glitch_worlds 255
+expect offworld_lesson_score 2210
+expect offworld_success_count 20
+expect offworld_glitch_worlds 32767
 tap ENV
 expect offworld_lesson 0
 expect offworld_learn_on 0
