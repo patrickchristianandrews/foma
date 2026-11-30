@@ -120,6 +120,9 @@ expect room_layer_mask 1
 tap PLAY
 wait 3000
 expect room_played_layers 1
+expect room_eq_peak >10
+expect room_eq_peak <79
+expect room_eq_changes >2
 tap FX
 expect room_layer_mask 2
 wait 3000

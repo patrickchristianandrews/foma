@@ -80,6 +80,12 @@ static unsigned room_played_layers,room_cast_drawn,room_dance_drawn;
 static int room_tempo_offset,room_weather_edit;
 static volatile int room_backing_level=100;
 static volatile uint8_t room_music_on;
+/* Instrument envelope levels sampled on the audio thread, excluding weather. */
+static volatile uint8_t room_meter[NC];
+static uint8_t room_bar[NC];
+#ifdef PLAT_HOST
+static unsigned room_eq_peak,room_eq_changes;
+#endif
 static volatile uint8_t room_fx_amount=100;
 static uint32_t room_controls_until;
 static const char *const room_fx_names[]={"DRY","ECHO","SPACE","SHIMMER"};
@@ -464,6 +470,20 @@ void audio(int32_t *out,uint32_t frames){
  out[n*2]+=loud_output(dryL,volume);
  out[n*2+1]+=loud_output(dryR,volume);
  }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ /* Read actual synth envelopes once per audio block, not per sample.
+  * Each bar represents a musical track, not a simulated FFT band. */
+ if(room_audio){
+  int drum=ke/480+se/650+he/850;
+  room_meter[0]=(uint8_t)clamp(drum*masterLevel/100,0,78);
+  for(int ch=1;ch<NC;ch++){
+   int envelope=0;
+   for(int j=0;j<vn[ch];j++){int amp=v[vb[ch]+j].env>>14;if(amp>envelope)envelope=amp;}
+   int height=envelope/(ch==2||ch==4?95:210);
+   room_meter[ch]=(uint8_t)clamp(height*masterLevel/100,0,78);
+  }
+ }else for(int ch=0;ch<NC;ch++)room_meter[ch]=0;
+#endif
 }
 /* Catalog player uses the existing FM voices, with exact source pitches,
  * delta-time scheduling and bounded per-note releases. It never edits p. */
@@ -957,11 +977,32 @@ static void weather_hud(uint32_t now){
  if(flash){
   line(180,49,168,77,WHITE);line(168,77,181,75,WHITE);line(181,75,163,100,WHITE);
  }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ /* Tall pastel track-level visualizer behind the full-body dancers.
+  * Fast attack and gradual fall, with no animation from storm noise. */
+ for(int i=0;i<NC;i++){
+  int target=room_meter[i],old=room_bar[i],h=target>old?target:old>6?old-6:0;
+  if(h<target)h=target;
+  room_bar[i]=(uint8_t)h;
+#ifdef PLAT_HOST
+  if(h>room_eq_peak)room_eq_peak=h;
+  if(h!=old)room_eq_changes++;
+#endif
+  int x=65+i*20;
+  rect(x,67,14,78,RGB(57,45,88));
+  for(int y=0;y<h;y+=4){
+   uint16_t color=y<26?RGB(169,242,218):y<52?RGB(255,232,158):RGB(255,188,222);
+   rect(x,144-y-3,14,3,color);
+  }
+  if(h>0)rect(x,144-h,14,2,RGB(215,192,255));
+ }
+#else
  for(int i=0;i<8;i++){
   int x=65+i*20,h=12+(i*17)%35;
   rect(x,144-h,15,h,dim);
   for(int y=147-h;y<142;y+=8)rect(x+4,y,3,3,peach);
  }
+#endif
  if(night||moon){rect(192,51,13,13,peach);rect(197,48,10,12,sky);}
  else rect(192,51,15,15,RGB(255,220,100));
  if(!moon&&(rain||snow))for(int i=0;i<drops;i++){
@@ -977,9 +1018,17 @@ static void weather_hud(uint32_t now){
  frame(59,41,170,109,peach);
 #endif
  line(144,42,144,148,peach);line(60,94,227,94,peach);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ /* Wall-mounted pastel boombox replaces the hanging lamp. */
+ frame(18,63,24,8,RGB(169,242,218));rect(7,69,47,25,RGB(215,192,255));frame(7,69,47,25,RGB(255,188,222));
+ rect(10,75,12,14,RGB(48,37,76));rect(39,75,12,14,RGB(48,37,76));
+ for(int j=0;j<3;j++){line(12,77+j*4,19,77+j*4,RGB(169,242,218));line(41,77+j*4,48,77+j*4,RGB(169,242,218));}
+ rect(25,75,11,6,RGB(255,232,158));rect(25,84,11,5,RGB(255,188,222));
+#else
  line(31,39,31,65,peach);
  line(20,65,42,65,peach);line(20,65,10,84,peach);line(42,65,52,84,peach);
  line(10,84,52,84,peach);line(15,89,47,89,dim);
+#endif
  rect(8,150,224,3,peach);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  rect(8,153,224,47,RGB(80,62,113));
@@ -1080,9 +1129,17 @@ static void weather_hud(uint32_t now){
  pixel(armX-1,armY,edge);
  rect(69,189,3,1,recordOn?edge:groove);
 
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ /* Cassette replaces the coffee mug; repeat the live meter on the shelf. */
+ rect(103,174,39,23,RGB(255,188,222));frame(103,174,39,23,purple);
+ rect(108,178,29,9,RGB(48,37,76));rect(111,180,6,5,RGB(255,232,158));rect(128,180,6,5,RGB(169,242,218));
+ line(115,190,130,190,purple);line(110,195,135,195,RGB(48,37,76));
+ for(int i=0;i<NC;i++){int x=159+i*9,h=room_bar[i]*27/78;rect(x,170,6,28,RGB(48,37,76));if(h)rect(x,198-h,6,h,i%2?RGB(255,188,222):RGB(169,242,218));}
+#else
  frame(104,177,23,21,peach);frame(127,180,9,12,peach);
  for(int i=0;i<3;i++){int x=108+i*6;line(x,173,x+2,166-(int)((now/250+i)%3),dim);}
  for(int i=0;i<5;i++)frame(166+i*10,172-i%3*5,8,26+i%3*5,i%2?purple:peach);
+#endif
  line(8,201,232,201,peach);
  if(live){
   text(8,205,liquid_weather_condition(code),WHITE,FONT_SMALL);
@@ -1848,6 +1905,8 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_layers"))*v=room_layers;
  else if(!strcmp(name,"room_solo"))*v=room_solo;
  else if(!strcmp(name,"room_cast"))*v=room_cast;
+ else if(!strcmp(name,"room_eq_peak"))*v=(int)room_eq_peak;
+ else if(!strcmp(name,"room_eq_changes"))*v=(int)room_eq_changes;
  else if(!strcmp(name,"room_cast_drawn"))*v=(int)room_cast_drawn;
  else if(!strcmp(name,"room_dance_drawn"))*v=(int)room_dance_drawn;
  else if(!strcmp(name,"room_layer_mask"))*v=(int)room_layer_mask();
@@ -2283,7 +2342,7 @@ void loop(void){
   if(weather.playing)releaseRequested=1;
   ambientLevel=animalLevel=animalTrigger=0;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- room_audio=0;room_music_on=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;
+ room_audio=0;room_music_on=0;memset(room_bar,0,sizeof room_bar);storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;
 #endif
   weather.playing=0;
   weather.octHeld=0;
