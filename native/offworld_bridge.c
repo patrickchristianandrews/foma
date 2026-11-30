@@ -106,7 +106,7 @@ static const uint16_t boss_steps[NWORLD][8]={
  {PC(0),PC(4),PC(7),TRI(0,4,7),PC(9),PC(11),TRI(7,11,2),TRI(0,4,7)}
 };
 static const uint8_t boss_lengths[NWORLD]={5,8,8,4,6,8,5,8};
-static const char *const boss_names[NWORLD]={"RING GUARDIAN","SPORE TITAN","VOID SENTINEL","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
+static const char *const boss_names[NWORLD]={"RICK ROSS","SPORE TITAN","VOID SENTINEL","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
 static int boss_stage;
 static unsigned boss_done;
 static uint32_t boss_due;
@@ -443,6 +443,22 @@ static void creature(int x,int y,uint32_t now,uint16_t ink){
  int step=(int)((now/140u)%2u);
  line(x-2,y+5,x-4+step*3,y+8,ink);line(x+2,y+5,x+4-step*3,y+8,ink);
 }
+/* Fictional musical cameo: original procedural pixel-art caricature,
+ * not a photo, recorded voice or endorsement. Center is the portrait. */
+static void ross_boss(int x,int y,int r,uint16_t ink){
+ uint16_t skin=RGB(151,96,65),shine=RGB(197,135,87),beard=RGB(30,23,31),gold=RGB(255,214,98);
+ orb(x,y,r,ink);orb(x,y,r-2,RGB(39,29,60));
+ int head=r*5/9,cy=y-r/4;
+ orb(x,cy,head,skin);
+ rect(x-head/2,cy-head,head,2,shine);
+ rect(x-head,cy-2,head*2+1,4,beard);
+ pixel(x-head+2,cy-1,WHITE);pixel(x+2,cy-1,WHITE);
+ orb(x,cy+head/2,head-1,beard);
+ rect(x-2,cy+head/2,5,1,shine);
+ rect(x-r*2/3,y+r/3,r*4/3+1,r/3+1,RGB(81,48,94));
+ line(x-r/3,y+r/3,x,y+r*2/3,gold);line(x,y+r*2/3,x+r/3,y+r/3,gold);
+ rect(x-2,y+r*2/3,5,3,gold);
+}
 static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  if(!event_kind)return;
  uint32_t age=now-event_at;if(age>EVENT_MS)age=EVENT_MS;
@@ -463,10 +479,13 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
   int by=bound(y-14,sy+10,116);
   if(age<LIFT_MS){
    int r=age<APPROACH_MS?20:20-lift*8/1000;
+   if(scene==0){ross_boss(x,by,r,ink);}
+   else {
    orb(x,by,r,ink);orb(x,by,r-3,RGB(32,24,54));
    rect(x-r/2,by-5,r,11,ink);orb(x-4,by-2,2,WHITE);orb(x+4,by-2,2,WHITE);
    line(x-r,by-r/3,x-r-5,by-9,ink);line(x+r,by-r/3,x+r+5,by-9,ink);
    line(x-6,by+7,x-10,by+13,WHITE);line(x+6,by+7,x+10,by+13,WHITE);
+   }
    if(age<APPROACH_MS)frame(x-r-3,by-r-3,r*2+7,r*2+7,RGB(255,180,90));
   }else if(age<FINISH_MS){orb(ship,sy+10,8,ink);orb(ship,sy+10,4,WHITE);}
   return;
@@ -588,11 +607,12 @@ static void alien_draw(uint32_t now){
  saucer(ship,sy,now,ink,abduct?(age>=APPROACH_MS&&age<LIFT_MS?(event_boss?58:boosted?46:30):0):((latched||pulse>3)?pulse+1:0),119);
  if(lesson&&boss_stage&&!abduct&&!success_active(now)){
   int gx=120,gy=111;
-  orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
-  orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);
+  if(scene==0)ross_boss(gx,gy,18,ink);
+  else {orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
+  orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);}
   int health=(lesson_length()-lesson_step)*80/lesson_length();
   rect(80,128,80,4,RGB(40,48,64));rect(80,128,health,4,RGB(255,170,100));
-  rect(5,46,142,16,BLACK);text(8,46,"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
+  rect(5,46,142,16,BLACK);text(8,46,scene==0?"RICK ROSS":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
  }
  if(abduct&&age>=APPROACH_MS&&age<LIFT_MS)for(int i=0;i<7;i++){int yy=sy+14+(int)((age/25u+i*11u)%36u);pixel(ship+(i-3)*3,yy,WHITE);}
  encounter_draw(now,ship,sy,ink);
@@ -736,7 +756,7 @@ void lw_offworld_draw(void){
  text(8,25,world_page?"WORLD SETTINGS":backing_style?backing_names[backing_style]:lesson?"ALIEN MUSIC QUEST":names[preset],pink,FONT_SMALL);
  alien_draw(now);
  if(success_active(now)){
-  const char *msg=success_boss?"BOSS ABDUCTED!":"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
+  const char *msg=success_boss?(scene==0?"RICK ROSS ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
  }

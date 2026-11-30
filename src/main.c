@@ -920,13 +920,7 @@ static void room_cast_draw(uint32_t now){
 static void room_graffiti(uint32_t now){
  const uint16_t pink=RGB(255,188,222),mint=RGB(169,242,218),lemon=RGB(255,232,158),lilac=RGB(212,191,255),ink=RGB(54,40,79);
  rect(2,3,236,18,ink);
- for(int k=0;k<3;k++){
-  int x=6+k*15,y=93;
-  line(x,y,x+4,y-3,k==1?pink:mint);line(x+4,y-3,x+8,y,k==1?pink:mint);
- }
- /* Mini crown, zigzags, stars and spray dots beside the window. */
- line(12,58,12,50,lemon);line(12,50,18,55,lemon);line(18,55,24,47,lemon);line(24,47,30,55,lemon);line(30,55,36,50,lemon);line(36,50,36,58,lemon);line(12,58,36,58,lemon);
- for(int i=0;i<12;i++){int x=6+(i*13)%45,y=43+(i*17)%49;pixel(x,y,i%2?pink:lilac);}
+ /* Leave the left wall between LIVE and WIND completely blank. */
  for(int i=0;i<6;i++){int x=13+i*38;rect(x,149,12,3,i%2?mint:pink);}
  for(int i=0;i<5;i++){int x=12+i*44;line(x,200,x+17,200,i%2?lemon:lilac);}
  /* Two-tone chunky lettering, no flicker. */
@@ -978,8 +972,8 @@ static void weather_hud(uint32_t now){
   line(180,49,168,77,WHITE);line(168,77,181,75,WHITE);line(181,75,163,100,WHITE);
  }
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- /* Tall pastel track-level visualizer behind the full-body dancers.
-  * Fast attack and gradual fall, with no animation from storm noise. */
+ /* Restore the city skyline; music envelopes light the windows.
+  * Equalizer smoothing remains independent of the weather sounds. */
  for(int i=0;i<NC;i++){
   int target=room_meter[i],old=room_bar[i],h=target>old?target:old>6?old-6:0;
   if(h<target)h=target;
@@ -988,13 +982,17 @@ static void weather_hud(uint32_t now){
   if(h>room_eq_peak)room_eq_peak=h;
   if(h!=old)room_eq_changes++;
 #endif
-  int x=65+i*20;
-  rect(x,67,14,78,RGB(57,45,88));
-  for(int y=0;y<h;y+=4){
-   uint16_t color=y<26?RGB(169,242,218):y<52?RGB(255,232,158):RGB(255,188,222);
-   rect(x,144-y-3,14,3,color);
+  int x=65+i*20,height=18+(i*17)%46,top=145-height;
+  rect(x,top,16,height,RGB(44,35,67));
+  rect(x,top,16,2,RGB(99,77,134));rect(x+1,top+2,1,height-2,RGB(73,61,100));
+  if(i%3==0){rect(x+5,top-3,6,3,RGB(44,35,67));}
+  for(int y=top+5,row=0;y<141;y+=7,row++){
+   for(int col=0;col<2;col++){
+    int threshold=10+(i*7+row*13+col*19)%65;
+    uint16_t light=h>threshold?(col?RGB(255,188,222):RGB(169,242,218)):((row+i+col)%4==0?RGB(154,122,100):RGB(69,54,91));
+    rect(x+4+col*6,y,3,3,light);
+   }
   }
-  if(h>0)rect(x,144-h,14,2,RGB(215,192,255));
  }
 #else
  for(int i=0;i<8;i++){
@@ -1019,11 +1017,7 @@ static void weather_hud(uint32_t now){
 #endif
  line(144,42,144,148,peach);line(60,94,227,94,peach);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- /* Wall-mounted pastel boombox replaces the hanging lamp. */
- frame(18,63,24,8,RGB(169,242,218));rect(7,69,47,25,RGB(215,192,255));frame(7,69,47,25,RGB(255,188,222));
- rect(10,75,12,14,RGB(48,37,76));rect(39,75,12,14,RGB(48,37,76));
- for(int j=0;j<3;j++){line(12,77+j*4,19,77+j*4,RGB(169,242,218));line(41,77+j*4,48,77+j*4,RGB(169,242,218));}
- rect(25,75,11,6,RGB(255,232,158));rect(25,84,11,5,RGB(255,188,222));
+ /* Blank wall: no lamp, boombox, or doodles between LIVE and WIND. */
 #else
  line(31,39,31,65,peach);
  line(20,65,42,65,peach);line(20,65,10,84,peach);line(42,65,52,84,peach);
@@ -1130,11 +1124,16 @@ static void weather_hud(uint32_t now){
  rect(69,189,3,1,recordOn?edge:groove);
 
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- /* Cassette replaces the coffee mug; repeat the live meter on the shelf. */
- rect(103,174,39,23,RGB(255,188,222));frame(103,174,39,23,purple);
- rect(108,178,29,9,RGB(48,37,76));rect(111,180,6,5,RGB(255,232,158));rect(128,180,6,5,RGB(169,242,218));
- line(115,190,130,190,purple);line(110,195,135,195,RGB(48,37,76));
- for(int i=0;i<NC;i++){int x=159+i*9,h=room_bar[i]*27/78;rect(x,170,6,28,RGB(48,37,76));if(h)rect(x,198-h,6,h,i%2?RGB(255,188,222):RGB(169,242,218));}
+ /* Eight full-width pastel meters occupy all of the shelf after the record player. */
+ for(int i=0;i<NC;i++){
+  int x=81+i*19,h=room_bar[i]*28/78;
+  rect(x,170,16,28,RGB(48,37,76));
+  for(int y=0;y<h;y+=4){
+   uint16_t color=y<10?RGB(169,242,218):y<20?RGB(255,232,158):RGB(255,188,222);
+   rect(x,195-y,16,3,color);
+  }
+  if(h)rect(x,198-h,16,2,RGB(215,192,255));
+ }
 #else
  frame(104,177,23,21,peach);frame(127,180,9,12,peach);
  for(int i=0;i<3;i++){int x=108+i*6;line(x,173,x+2,166-(int)((now/250+i)%3),dim);}
