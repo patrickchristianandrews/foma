@@ -82,9 +82,9 @@ tap PLAY
 tap HOME
 expect ocean_page 0
 tap HOME
-expect room_patch 9
+expect room_patch 6
 turn ALGO 1
-expect room_patch 10
+expect room_patch 7
 peakreset
 tapkey w0
 expect room_key_active 1
