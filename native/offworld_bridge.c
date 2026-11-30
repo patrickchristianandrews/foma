@@ -128,7 +128,8 @@ static const uint8_t boss_lengths[QUEST_WORLDS]={5,8,8,4,6,8,5,8,11,0,0,12,0,0,1
 static const char *const boss_names[QUEST_WORLDS]={"","","SNOOP DOGG","","","LIL WAYNE","","","MISSY ELLIOTT","","","BUSTA RHYMES","","","RICK ROSS"};
 /* Five complete chapters, exactly three worlds per boss. */
 #define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<8)|(1u<<11)|(1u<<14))
-static int boss_stage,boss_rush,concert;
+static int boss_stage,boss_rush,concert,mission_intro;
+static uint32_t mission_intro_at;
 static uint32_t concert_at;
 #ifdef PLAT_HOST
 static unsigned concert_dancers,concert_moves;
@@ -239,7 +240,7 @@ static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesso
 /* SAVE is a single press, globally available in Neon Tides. Switching
  * learning off never resets an encounter or silences the backing track. */
 static void learning_set(uint32_t now,int enabled){
- learn_on=enabled;lesson=0;boss_stage=boss_rush=concert=0;world_page=0;lesson_reset_step();
+ learn_on=enabled;lesson=0;boss_stage=boss_rush=concert=mission_intro=0;world_page=0;lesson_reset_step();
  guide_reset();
  cut_due=now+18000u+film_seed%17000u;
 }
@@ -248,7 +249,7 @@ static void lesson_toggle(uint32_t now){
  learn_on=1;lesson=1;world_page=0;lesson_reset_step();backing_restart(now);
  eng_all_off();latched=0;
  drone=epic=0;lesson_score=lesson_done=boss_done=0;boss_stage=boss_rush=0;lesson_streak=0;
- film_cut(now,0);
+ film_cut(now,0);mission_intro=1;mission_intro_at=now;lesson_release=1;
 }
 /* EDIT launches a fresh, separate five-boss run. In world settings
  * EDIT retains its original manual encounter function. */
@@ -258,7 +259,7 @@ static void boss_rush_toggle(uint32_t now){
  learn_on=lesson=boss_stage=boss_rush=1;world_page=0;
  eng_all_off();latched=0;drone=epic=0;
  lesson_score=lesson_done=boss_done=0;lesson_streak=0;boss_count=0;
- film_cut(now,2);lesson_reset_step();lesson_release=1;backing_restart(now);
+ film_cut(now,2);lesson_reset_step();lesson_release=1;backing_restart(now);mission_intro=1;mission_intro_at=now;
 }
 static void lesson_correct(uint32_t now){
  lesson_feedback=1;lesson_feedback_at=now;lesson_streak++;if(!boss_stage)lesson_score+=10u;
@@ -358,7 +359,7 @@ void lw_offworld_enter(void){
  if(!lw_offworld_alloc()){init_error=2;lw_offworld_echo_resume();return;}
  octave=drone=epic=memory=scene=tone=0;vib=38;latched=0;
  select_preset(0);event_count=0;success_count=boss_count=0;world_page=0;world_level=25;logs_on=1;auto_cut=1;idle_events=1;
- lesson=boss_stage=boss_rush=concert=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=boss_done=0;lesson_streak=0;
+ lesson=boss_stage=boss_rush=concert=mission_intro=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=boss_done=0;lesson_streak=0;
  backing_style=1;backing_running=0;backing_notes=backing_hits=0;backing_flash=0;backing_root=9;backing_minor=1;guide_errors=lesson_errors=0;
  uint32_t now=millis();backing_restart(now);cut_count=0;film_seed=world_hash(now+123u);seen_worlds=1u;cut_at=now-400u;cut_due=now+18000u+film_seed%17000u;
 #ifdef PLAT_HOST
@@ -387,6 +388,7 @@ void lw_offworld_input(void){
  if(button_pressed(BTN_SAVE))learning_set(now,!learn_on);
  if(button_pressed(BTN_ENV))lesson_toggle(now);
  if(!world_page&&button_pressed(BTN_EDIT))boss_rush_toggle(now);
+ if(mission_intro&&(button_pressed(BTN_PLAY)||now-mission_intro_at>=12000u)){mission_intro=0;lesson_release=1;}
  if(button_pressed(BTN_LFO))backing_cycle(now);
  if(!lesson&&button_pressed(BTN_FX)){world_page=!world_page;hold_reset();}
  if(world_page&&button_pressed(BTN_SEL))film_cut(now,(scene+1)%QUEST_WORLDS);
@@ -440,12 +442,12 @@ void lw_offworld_input(void){
   if((st&0xf0)==0x90&&b){if(!learn_on&&!lesson)event_start(now,a);midi_held|=PC(a%12);midi_fresh|=PC(a%12);eng_note_on(128+a,(float)a,(float)b/127.0f);}
   else if((st&0xf0)==0x80||((st&0xf0)==0x90&&!b)){midi_held&=~PC(a%12);eng_note_off(128+a);}
  }
- if(lesson)lesson_input(now,pressed);
+ if(lesson){if(!mission_intro)lesson_input(now,pressed);}
  else backing_play(now,lesson_pitch_mask(pressed)|midi_fresh,lesson_pitch_mask(keys())|midi_held);
  /* Keep only the current required key lit during its timed hold;
   * advance only when the scan completes. */
  int next=-1;
- if(learn_on&&lesson&&!lesson_wait&&(!lesson_is_chord()||!lesson_release))next=lesson_next_pitch();
+ if(learn_on&&lesson&&!mission_intro&&!lesson_wait&&(!lesson_is_chord()||!lesson_release))next=lesson_next_pitch();
  else if(guide_active()&&!guide_done&&guide_step<3)next=guide_pitch();
  int guided=learn_on&&(lesson||guide_active());
  for(int k=0;k<KEY_COUNT;k++){
@@ -681,11 +683,11 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
   }else if(age<FINISH_MS)orb(ship,sy+10,4,WHITE);
  }
 }
-static void concert_draw(uint32_t now){
+static void concert_draw(uint32_t now,int intro){
  static const uint8_t performers[]={2,5,8,11,14};
  static const char *const short_names[]={"SNOOP","WAYNE","MISSY","BUSTA","ROSS"};
  static const uint16_t colors[]={RGB(125,220,255),RGB(255,198,80),RGB(205,130,255),RGB(90,240,160),RGB(255,155,95)};
- uint32_t age=now-concert_at;
+ uint32_t age=intro?now-mission_intro_at:now-concert_at;
  int beat=backing_beat%4;
  uint16_t sky=RGB(13,12,40),neon=RGB(125,220,255),floor=RGB(35,25,60);
  rect(4,46,232,91,sky);stars(now,48,34,0,neon);
@@ -699,26 +701,27 @@ static void concert_draw(uint32_t now){
  }
  for(int i=0;i<5;i++){
   int x=24+i*47;
-  int start=i*650;
+  int start=intro?0:i*650;
   if(age<(uint32_t)start)continue;
-  int progress=bound((int)(age-start),0,1000);
+  int progress=intro?1000:bound((int)(age-start),0,1000);
   int top=62+(17*progress)/1000;
   int sway=0,bob=0;
   if(progress<1000){
    saucer(x,55,now,colors[i],18,116);
   }else{
-   int phase=(int)((now/120u+i*3)%8u);
+   int phase=(int)((now/120u+(intro?0:i*3))%8u);
    int wave=phase>4?8-phase:phase;
    sway=i==0?wave-2:i==1?(phase%2?3:-3):i==2?4-wave*2:i==3?wave*2-4:phase%2?1:-1;
    bob=i==1||i==3?wave:phase%2?2:0;
+   if(intro){sway=wave-2;bob=wave;}
    top-=bob;x+=sway;
 #ifdef PLAT_HOST
-   concert_dancers|=1u<<i;if(sway||bob)concert_moves|=1u<<i;
+   if(!intro){concert_dancers|=1u<<i;if(sway||bob)concert_moves|=1u<<i;}
 #endif
   }
   /* Full-body dancers: original heads/torso, separate arms and legs. */
   rapper_boss(performers[i],x,top,28,colors[i]);
-  int arm=progress<1000?0:(int)((now/180u+i)%3u)-1;
+  int arm=progress<1000?0:(int)((now/180u+(intro?0:i))%3u)-1;
   line(x-9,top+18,x-15,top+21+arm*5,colors[i]);
   line(x+9,top+18,x+15,top+21-arm*5,colors[i]);
   line(x-4,top+25,x-7-arm*3,top+36,WHITE);
@@ -728,6 +731,16 @@ static void concert_draw(uint32_t now){
  /* All five stay on stage with a beat-reactive light strip and captions. */
  for(int j=0;j<12;j++)rect(5+j*19,134,16,2,colors[(j+beat)%5]);
  frame(3,45,234,93,neon);
+ if(intro){
+  text(8,25,boss_rush?"BOSS RUSH - YOUR MISSION":"ALIEN QUEST - YOUR MISSION",neon,FONT_SMALL);
+  text(5,141,"ABDUCT EVERYONE FROM",WHITE,FONT_SMALL);
+  text(5,156,"THEIR HOME PLANETS AND",WHITE,FONT_SMALL);
+  text(5,171,"BRING THEM TO YOUR HOMEWORLD",WHITE,FONT_SMALL);
+  text(5,186,"FOR THE ULTIMATE",WHITE,FONT_SMALL);
+  text(5,201,"INTERGALACTIC CONCERT!",neon,FONT_SMALL);
+  text(5,223,"PLAY: SKIP INTRO",WHITE,FONT_SMALL);
+  return;
+ }
  text(8,25,"RING WORLD CONCERT",neon,FONT_SMALL);
  text(5,143,"ALL FIVE BOSSES LIVE!",WHITE,FONT_SMALL);
  for(int i=0;i<5;i++){int x=24+i*47,w=text_width(short_names[i],FONT_SMALL);text(x-w/2,163,short_names[i],colors[i],FONT_SMALL);}
@@ -986,7 +999,8 @@ void lw_offworld_draw(void){
  static const char *const labels[4]={"K1 SWELL","K2 DRIFT","K3 SPACE","K4 RAIN"};
  static const char *const world_labels[4]={"K1 AMBI","K2 EVENT","K3 LOGS","K4 WORLD"};
  uint32_t now=millis();
- if(concert){concert_draw(now);return;}
+ if(mission_intro){concert_draw(now,1);return;}
+ if(concert){concert_draw(now,0);return;}
  text(8,25,world_page?"WORLD SETTINGS":boss_rush?"BOSS RUSH":lesson?"ALIEN MUSIC QUEST":backing_style?backing_names[backing_style]:names[preset],pink,FONT_SMALL);
  if(lesson){char level[12];format_int(level,boss_rush?(scene+1)/3:scene+1);text(207,25,level,neon,FONT_SMALL);}
  alien_draw(now);
@@ -1059,6 +1073,7 @@ int lw_offworld_expect(const char *name,int *v){
  else if(!strcmp(name,"offworld_boss"))*v=boss_stage;
  else if(!strcmp(name,"offworld_boss_rush"))*v=boss_rush;
  else if(!strcmp(name,"offworld_concert"))*v=concert;
+ else if(!strcmp(name,"offworld_mission_intro"))*v=mission_intro;
  else if(!strcmp(name,"offworld_concert_dancers"))*v=(int)concert_dancers;
  else if(!strcmp(name,"offworld_concert_moves"))*v=(int)concert_moves;
  else if(!strcmp(name,"offworld_rapper_portraits"))*v=(int)rapper_portraits;
