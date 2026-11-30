@@ -26,6 +26,18 @@ for old,new in [
     s=s.replace(old,new)
 assert 8192>6000
 assert sum(int(x*2.4)+8 for x in (193,227,269,311,349,401,457,509))<=6800
+# Neon Tides clarity tuning. Keep the original oscillators, envelopes,
+# adjustable TONE, effects controls and freeze function. Open the voice
+# cutoff slightly and retain more direct sound when SPACE is not frozen.
+# These are parameter changes before the original DSP limiter, not a boost
+# to the final output volume.
+for old,new in [
+ ('q->cut_hz = pr->cut_hz;', 'q->cut_hz = pr->cut_hz * 1.35f;'),
+ ('q->wet = CURVE(SP_WET, sp);', 'q->wet = CURVE(SP_WET, sp) * (m[2] >= 127u ? 1.0f : 0.76f);'),
+ ('q->dsend = CURVE(SP_DSEND, sp);', 'q->dsend = CURVE(SP_DSEND, sp) * (m[2] >= 127u ? 1.0f : 0.85f);'),
+]:
+    assert s.count(old)==1,old
+    s=s.replace(old,new)
 # Never advance the producer ring into the reader when the input queue fills.
 old='static void commit(void) { q_w = (q_w + 1u) % NQ; }'
 assert s.count(old)==1

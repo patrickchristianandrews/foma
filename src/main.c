@@ -104,6 +104,17 @@ static int16_t echoL[4096],echoR[4096];
 #endif
 static unsigned echoPos;
 static int32_t filterL,filterR;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+/* Gentle presence shelf before the limiter and intentional FILTER control.
+ * Low frequencies retain unity gain, upper frequencies gain at most 25%.
+ * No extra audio buffers, no added gain to the separate storm bus. */
+static int32_t clarityL,clarityR;
+static int32_t clarity_sample(int32_t sample,int32_t *low){
+ int32_t d=sample-*low;
+ *low+=d>=0?(d+7)/8:(d-7)/8;
+ return sample+(sample-*low)/4;
+}
+#endif
 static int wrap(int value,int count);
 static const Instrument *instrument(int ch){return ch?&instruments[preset[ch]]:&kits[preset[ch]];}
 static void chooseInstrument(int ch,int id){
@@ -297,7 +308,7 @@ static void mix_sample(int32_t sample,int pan,int32_t *mono,int32_t *left,int32_
 void audio(int32_t *out,uint32_t frames){
  int delay=fxDelay,reverb=fxReverb,chorus=fxChorus,filter=fxFilter;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- if(room_audio){static const uint8_t settings[4][4]={{0,0,0,0},{48,8,0,0},{24,55,12,8},{12,28,54,0}};unsigned mode=room_fx%4;delay=settings[mode][0];reverb=settings[mode][1];chorus=settings[mode][2];filter=settings[mode][3];delay=delay*room_fx_amount/100;reverb=reverb*room_fx_amount/100;chorus=chorus*room_fx_amount/100;filter=filter*room_fx_amount/100;}
+ if(room_audio){static const uint8_t settings[4][4]={{0,0,0,0},{40,8,0,0},{24,42,12,0},{12,24,48,0}};unsigned mode=room_fx%4;delay=settings[mode][0];reverb=settings[mode][1];chorus=settings[mode][2];filter=settings[mode][3];delay=delay*room_fx_amount/100;reverb=reverb*room_fx_amount/100;chorus=chorus*room_fx_amount/100;filter=filter*room_fx_amount/100;}
 #endif
  while(tail!=head){Event e=queue[tail];tail=(tail+1)&63;
  if(e.drum==128){if(e.voice<NV&&v[e.voice].sh>10)v[e.voice].sh=10;continue;}
@@ -431,7 +442,11 @@ void audio(int32_t *out,uint32_t frames){
   * musical echo/reverb or compete for the instrument limiter headroom. */
  if(room_audio){sum+=sum/2;left+=left/2;right+=right/2;}
 #endif
- int32_t dryL=output_limit(sum+left),dryR=output_limit(sum+right);
+ int32_t mixL=sum+left,mixR=sum+right;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ mixL=clarity_sample(mixL,&clarityL);mixR=clarity_sample(mixR,&clarityR);
+#endif
+ int32_t dryL=output_limit(mixL),dryR=output_limit(mixR);
  if(filter){int shift=1+filter/16;filterL+=(dryL-filterL)>>shift;filterR+=(dryR-filterR)>>shift;dryL=filterL;dryR=filterR;}
  else {filterL=dryL;filterR=dryR;}
  if(echoL&&echoR&&(delay||reverb||chorus)){
