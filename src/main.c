@@ -26,7 +26,7 @@ void lw_wifi_leave(void);
 void lw_radio_draw(void);
 int lw_radio_ui(void);
 void lw_radio_leave(void);
-static int native_radio_mode;
+static int native_radio_mode=1;
 #endif
 #define NC 8
 #define NS 5
@@ -1580,6 +1580,8 @@ static void ocean_input(uint32_t now){(void)now;lw_offworld_input();}
 #include <string.h>
 int lw_loop_expect(const char *name,int *v){
  if(!strcmp(name,"ocean_page"))*v=page==OCEAN_VIS;
+ else if(!strcmp(name,"radio_player_page"))*v=page==RADIO&&native_radio_mode;
+ else if(!strcmp(name,"radio_wifi_page"))*v=page==RADIO&&!native_radio_mode;
  else if(!strcmp(name,"room_patch"))*v=room_patch;
  else if(!strcmp(name,"room_key_active"))*v=(int32_t)(room_key_until-millis())>0;
  else if(!strcmp(name,"loop_page"))*v=page==LOOP_BUILDER;
@@ -2021,7 +2023,11 @@ void loop(void){
   song_details_hud();lastHud=now;panel_lights(now);return;
  }
  if(button_pressed(BTN_HOME)){
-  if(page==SONG_DETAILS){page=RADIO;radio_hud();lastHud=now;panel_lights(now);return;}
+  if(page==SONG_DETAILS){page=RADIO;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ native_radio_mode=1;
+#endif
+ radio_hud();lastHud=now;panel_lights(now);return;}
   if(page==RADIO){
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  lw_wifi_leave();lw_radio_leave();

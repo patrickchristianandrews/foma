@@ -3,12 +3,20 @@ expect wifi_state 5
 tap HOME
 tap HOME
 tap HOME
+expect radio_player_page 1
+wait 300
+expect radio_active 1
+tap ARP
+expect radio_wifi_page 1
+expect radio_player_page 0
+expect radio_active 0
 tap SEL
 turn SELECT 1
 tap SAVE
 wait 2000
 expect wifi_state 5
 tap ARP
+expect radio_player_page 1
 wait 300
 peakreset
 tap PLAY
@@ -24,3 +32,22 @@ tap HOME
 wait 200
 expect radio_buffers 0
 expect radio_active 0
+
+# Leaving from Wi-Fi setup must not change the next entry's default.
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+expect radio_player_page 1
+tap ARP
+expect radio_wifi_page 1
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+tap HOME
+expect radio_player_page 1
