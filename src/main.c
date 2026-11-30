@@ -894,9 +894,35 @@ static void room_cast_draw(uint32_t now){
  }
 }
 #endif
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+/* Pastel 90s street-art accents. Keep scenery, actors and controls intact.
+ * Decorations occupy the wall and shelf only, behind functional elements. */
+static void room_graffiti(uint32_t now){
+ const uint16_t pink=RGB(255,188,222),mint=RGB(169,242,218),lemon=RGB(255,232,158),lilac=RGB(212,191,255),ink=RGB(54,40,79);
+ rect(2,3,236,18,ink);
+ for(int k=0;k<3;k++){
+  int x=6+k*15,y=93;
+  line(x,y,x+4,y-3,k==1?pink:mint);line(x+4,y-3,x+8,y,k==1?pink:mint);
+ }
+ /* Mini crown, zigzags, stars and spray dots beside the window. */
+ line(12,58,12,50,lemon);line(12,50,18,55,lemon);line(18,55,24,47,lemon);line(24,47,30,55,lemon);line(30,55,36,50,lemon);line(36,50,36,58,lemon);line(12,58,36,58,lemon);
+ for(int i=0;i<12;i++){int x=6+(i*13)%45,y=43+(i*17)%49;pixel(x,y,i%2?pink:lilac);}
+ for(int i=0;i<6;i++){int x=13+i*38;rect(x,149,12,3,i%2?mint:pink);}
+ for(int i=0;i<5;i++){int x=12+i*44;line(x,200,x+17,200,i%2?lemon:lilac);}
+ /* Two-tone chunky lettering, no flicker. */
+ text(9,6,"TIDBIT WEATHER ROOM",RGB(99,66,132),FONT_SMALL);
+ text(8,4,"TIDBIT WEATHER ROOM",pink,FONT_SMALL);
+ (void)now;
+}
+#endif
 static void weather_hud(uint32_t now){
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ const uint16_t peach=RGB(255,215,180),purple=RGB(215,192,255),dim=RGB(99,77,134);
+ const uint16_t sky=RGB(30,30,64);
+#else
  const uint16_t peach=RGB(255,174,117), purple=RGB(183,137,235), dim=RGB(103,66,76);
  const uint16_t sky=RGB(18,17,37);
+#endif
  char value[12];
  int moon=weather.place==LIQUID_MOON;
  int live=!moon&&weather_fresh(now);
@@ -911,8 +937,13 @@ static void weather_hud(uint32_t now){
  int stage=storm_stage();
  if(stage){rain=1;snow=0;drops=8+ambientLevel*3/5;fall=45-ambientLevel/3;length=3+ambientLevel/10;flash=stage>=4&&storm_flash_until&&(int32_t)(storm_flash_until-now)>0;}
 #endif
- rect(0,0,240,240,RGB(49,30,49));
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ rect(0,0,240,240,RGB(48,37,76));
+ room_graffiti(now);
+#else
+ rect(0,0,240,240,RGB(48,37,76));
  text(8,5,"TIDBIT WEATHER ROOM",peach,FONT_SMALL);
+#endif
  text(8,22,moon?"THE MOON":liquid_places[weather.place].name,WHITE,FONT_SMALL);
  rect(61,43,166,105,flash?RGB(152,169,200):night?sky:RGB(64,104,132));
  if(!moon&&code!=0){
@@ -939,13 +970,23 @@ static void weather_hud(uint32_t now){
   if(snow)rect(x,y,2,2,WHITE);
   else line(x,y,x-3,clamp(y+length,47,145),RGB(120,142,185));
  }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ frame(57,39,174,113,RGB(215,192,255));
+ frame(59,41,170,109,RGB(169,242,218));
+#else
  frame(59,41,170,109,peach);
+#endif
  line(144,42,144,148,peach);line(60,94,227,94,peach);
  line(31,39,31,65,peach);
  line(20,65,42,65,peach);line(20,65,10,84,peach);line(42,65,52,84,peach);
  line(10,84,52,84,peach);line(15,89,47,89,dim);
  rect(8,150,224,3,peach);
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ rect(8,153,224,47,RGB(80,62,113));
+ for(int i=0;i<8;i++){int x=10+i*27;rect(x,196,12,3,i%2?RGB(255,188,222):RGB(169,242,218));}
+#else
  rect(8,153,224,47,RGB(82,49,62));
+#endif
  for(int i=0;i<6;i++)line(8,156+i*8,231,156+i*8,dim);
  rect(88,140,92,12,RGB(125,78,119));
  /* Actual website mascot, rendered at native room resolution rather than
@@ -992,7 +1033,7 @@ static void weather_hud(uint32_t now){
    rect(x,y,5,4,peach);line(x+4,y,x+4,y-8,peach);line(x+4,y-8,x+8,y-6,peach);
   }
  }
- rect(60,154,171,15,RGB(49,30,49));
+ rect(60,154,171,15,RGB(48,37,76));
  if(room_solo){text(64,154,room_solo_names[room_solo],WHITE,FONT_SMALL);}
  else {text(64,154,"ALGO",purple,FONT_SMALL);text(106,154,instruments[room_patch].name,WHITE,FONT_SMALL);}
 #endif
@@ -1004,7 +1045,11 @@ static void weather_hud(uint32_t now){
   * and a dark platter. Keep it on the left shelf and out of Tidbit's window.
   * Reference: user's Rainy Night Tidbit Cozy Room.png. */
  int recordOn=weather.playing||playing;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ uint16_t deck=RGB(42,33,65),edge=RGB(255,188,222),groove=RGB(148,120,193);
+#else
  uint16_t deck=RGB(37,24,36),edge=RGB(229,152,111),groove=RGB(125,78,78);
+#endif
  for(int y=170;y<192;y++){
   int inset=(191-y)/4;
   rect(13+inset,y,64-2*inset,1,deck);
@@ -1074,9 +1119,9 @@ static void weather_hud(uint32_t now){
  if(animalLevel)text(34,35,"CALL",purple,FONT_SMALL);
  if(weather.playing)rect(196,8,7,7,purple);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- if((int32_t)(room_cast_until-now)>0){rect(0,220,240,20,RGB(49,30,49));text(8,222,"EDIT:",peach,FONT_SMALL);text(62,222,room_cast_names[room_cast],WHITE,FONT_SMALL);}
+ if((int32_t)(room_cast_until-now)>0){rect(0,220,240,20,RGB(48,37,76));text(8,222,"EDIT:",peach,FONT_SMALL);text(62,222,room_cast_names[room_cast],WHITE,FONT_SMALL);}
  if((int32_t)(room_controls_until-now)>0){
-  rect(5,151,230,49,RGB(49,30,49));
+  rect(5,151,230,49,RGB(48,37,76));
   if(room_weather_edit&&!live){
    text(8,151,"WEATHER EDIT",peach,FONT_SMALL);
    text(8,168,"K1 SKY / K2 HOUR",WHITE,FONT_SMALL);
