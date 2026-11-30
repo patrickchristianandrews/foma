@@ -63,7 +63,7 @@ static const Instrument kits[]={
  {"Tin machine",1,40,8,78,15},{"Slow thunder",1,8,14,84,-17}
 };
 #define COUNT(a) ((int)(sizeof(a)/sizeof((a)[0])))
-static uint8_t preset[NC]={0,0,6,24,18,30,33,9};
+static uint8_t preset[NC]={0,0,9,24,18,30,33,6};
 static int motion[8], drive[8];
 static uint8_t lfoRate[8]={4,4,4,4,4,4,4,4};
 static uint8_t attackMs[8];
@@ -686,7 +686,7 @@ static void weather_generate(uint32_t now){
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 /* Weather Room has its own Tidbit patch; changing it never edits a song preset.
  * All 27 physical keys play chromatically through Tidbit's existing FM voice. */
-static int room_patch=9;
+static int room_patch=6;
 static uint32_t room_key_until;
 static void room_tidbit_note_gain(int midi_note,int gain){
  const Instrument *patch=&instruments[room_patch];
