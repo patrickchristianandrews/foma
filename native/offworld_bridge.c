@@ -125,10 +125,10 @@ static const uint16_t boss_steps[QUEST_WORLDS][16]={
  {PC(0),PC(4),PC(7),TRI(0,4,7),PC(1),PC(6),TRI(2,5,9),PC(9),TRI(5,9,0),PC(11),TRI(7,11,2),TRI(9,0,4),PC(8),PC(4),TRI(4,8,11),TRI(0,4,7)}
 };
 static const uint8_t boss_lengths[QUEST_WORLDS]={5,8,8,4,6,8,5,8,11,0,0,12,0,0,16};
-static const char *const boss_names[QUEST_WORLDS]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR","ECHO TITAN","","","CHRONO KING","","","VOID EMPEROR"};
+static const char *const boss_names[QUEST_WORLDS]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","LIL WAYNE","RUIN GUARDIAN","ICE EMPEROR","ECHO TITAN","","","CHRONO KING","","","VOID EMPEROR"};
 /* Five complete chapters, exactly three worlds per boss. */
 #define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<8)|(1u<<11)|(1u<<14))
-static int boss_stage;
+static int boss_stage,boss_rush;
 static int chapter_boss(void){return (BOSS_WORLD_MASK&(1u<<scene))!=0;}
 static unsigned boss_done;
 static uint32_t boss_due;
@@ -234,7 +234,7 @@ static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesso
 /* SAVE is a single press, globally available in Neon Tides. Switching
  * learning off never resets an encounter or silences the backing track. */
 static void learning_set(uint32_t now,int enabled){
- learn_on=enabled;lesson=0;boss_stage=0;world_page=0;lesson_reset_step();
+ learn_on=enabled;lesson=0;boss_stage=boss_rush=0;world_page=0;lesson_reset_step();
  guide_reset();
  cut_due=now+18000u+film_seed%17000u;
 }
@@ -242,8 +242,18 @@ static void lesson_toggle(uint32_t now){
  if(lesson){learning_set(now,0);return;}
  learn_on=1;lesson=1;world_page=0;lesson_reset_step();backing_restart(now);
  eng_all_off();latched=0;
- drone=epic=0;lesson_score=lesson_done=boss_done=0;boss_stage=0;lesson_streak=0;
+ drone=epic=0;lesson_score=lesson_done=boss_done=0;boss_stage=boss_rush=0;lesson_streak=0;
  film_cut(now,0);
+}
+/* EDIT launches a fresh, separate five-boss run. In world settings
+ * EDIT retains its original manual encounter function. */
+static void boss_rush_toggle(uint32_t now){
+ if(boss_rush){event_reset(now);learning_set(now,0);return;}
+ if(lesson||world_page)return;
+ learn_on=lesson=boss_stage=boss_rush=1;world_page=0;
+ eng_all_off();latched=0;drone=epic=0;
+ lesson_score=lesson_done=boss_done=0;lesson_streak=0;boss_count=0;
+ film_cut(now,2);lesson_reset_step();lesson_release=1;backing_restart(now);
 }
 static void lesson_correct(uint32_t now){
  lesson_feedback=1;lesson_feedback_at=now;lesson_streak++;if(!boss_stage)lesson_score+=10u;
@@ -267,6 +277,10 @@ static void lesson_input(uint32_t now,uint32_t pressed){
    /* A chapter guardian is cleared only after its complete rendered encounter.
     * Ordinary worlds advance after their normal earned abduction. */
    if(boss_stage&&!(boss_done&(1u<<scene))){lesson_reset_step();lesson_release=1;return;}
+   if(boss_rush){
+    if(boss_done==BOSS_WORLD_MASK){lesson_wait=2;return;}
+    film_cut(now,scene+3);lesson_reset_step();lesson_release=1;backing_restart(now);return;
+   }
    if(lesson_done==ALL_WORLD_MASK&&boss_done==BOSS_WORLD_MASK){lesson_wait=2;return;}
    boss_stage=0;film_cut(now,(scene+1)%QUEST_WORLDS);lesson_reset_step();lesson_release=1;backing_restart(now);
   }
@@ -318,7 +332,7 @@ void lw_offworld_enter(void){
  if(!lw_offworld_alloc()){init_error=2;lw_offworld_echo_resume();return;}
  octave=drone=epic=memory=scene=tone=0;vib=38;latched=0;
  select_preset(0);event_count=0;success_count=boss_count=0;world_page=0;world_level=25;logs_on=1;auto_cut=1;idle_events=1;
- lesson=boss_stage=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=boss_done=0;lesson_streak=0;
+ lesson=boss_stage=boss_rush=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=boss_done=0;lesson_streak=0;
  backing_style=1;backing_running=0;backing_notes=backing_hits=0;backing_flash=0;backing_root=9;backing_minor=1;guide_errors=lesson_errors=0;
  uint32_t now=millis();backing_restart(now);cut_count=0;film_seed=world_hash(now+123u);seen_worlds=1u;cut_at=now-400u;cut_due=now+18000u+film_seed%17000u;
 #ifdef PLAT_HOST
@@ -346,6 +360,7 @@ void lw_offworld_input(void){
  uint32_t now=millis();
  if(button_pressed(BTN_SAVE))learning_set(now,!learn_on);
  if(button_pressed(BTN_ENV))lesson_toggle(now);
+ if(!world_page&&button_pressed(BTN_EDIT))boss_rush_toggle(now);
  if(button_pressed(BTN_LFO))backing_cycle(now);
  if(!lesson&&button_pressed(BTN_FX)){world_page=!world_page;hold_reset();}
  if(world_page&&button_pressed(BTN_SEL))film_cut(now,(scene+1)%QUEST_WORLDS);
@@ -482,6 +497,17 @@ static void ross_boss(int x,int y,int r,uint16_t ink){
  line(x-r/3,y+r/3,x,y+r*2/3,gold);line(x,y+r*2/3,x+r/3,y+r/3,gold);
  rect(x-2,y+r*2/3,5,3,gold);
 }
+/* Original fictional pixel-art music cameo. No recorded voice or endorsement. */
+static void wayne_boss(int x,int y,int r,uint16_t ink){
+ uint16_t skin=RGB(155,100,72),hair=RGB(44,27,29),gold=RGB(255,211,96),shirt=RGB(220,215,238);
+ orb(x,y,r,ink);orb(x,y,r-2,RGB(33,25,54));
+ int head=r*4/9,cy=y-r/4;
+ for(int j=-3;j<=3;j++){int xx=x+j*r/7;line(xx,cy-head,xx+(j<0?-2:2),y+r/2,hair);line(xx+1,cy-head,xx+(j<0?-1:3),y+r/2-2,RGB(108,74,49));}
+ orb(x,cy,head,skin);rect(x-head/2,cy-head,head,2,hair);
+ rect(x-head,cy-2,head*2+1,4,RGB(24,23,35));pixel(x-head+2,cy-1,WHITE);pixel(x+2,cy-1,WHITE);
+ pixel(x-head/2,cy+3,hair);pixel(x+head/2,cy+4,hair);rect(x-2,cy+head/2,5,1,gold);
+ rect(x-r/2,y+r/3,r+1,r/3+1,shirt);line(x-r/3,y+r/3,x,y+2*r/3,gold);line(x,y+2*r/3,x+r/3,y+r/3,gold);rect(x-2,y+2*r/3,5,3,gold);
+}
 static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  if(!event_kind)return;
  uint32_t age=now-event_at;if(age>EVENT_MS)age=EVENT_MS;
@@ -503,6 +529,7 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
   if(age<LIFT_MS){
    int r=age<APPROACH_MS?20:20-lift*8/1000;
    if(scene==2){ross_boss(x,by,r,ink);}
+   else if(scene==5){wayne_boss(x,by,r,ink);}
    else {
    orb(x,by,r,ink);orb(x,by,r-3,RGB(32,24,54));
    rect(x-r/2,by-5,r,11,ink);orb(x-4,by-2,2,WHITE);orb(x+4,by-2,2,WHITE);
@@ -659,11 +686,12 @@ static void alien_draw(uint32_t now){
  if(lesson&&boss_stage&&!abduct&&!success_active(now)){
   int gx=120,gy=111;
   if(scene==2)ross_boss(gx,gy,18,ink);
+  else if(scene==5)wayne_boss(gx,gy,18,ink);
   else {orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
   orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);}
   int health=(lesson_length()-lesson_step)*80/lesson_length();
   rect(80,128,80,4,RGB(40,48,64));rect(80,128,health,4,RGB(255,170,100));
-  rect(5,46,142,16,BLACK);text(8,46,scene==2?"RICK ROSS":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
+  rect(5,46,142,16,BLACK);text(8,46,scene==2?"RICK ROSS":scene==5?"LIL WAYNE":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
  }
  if(abduct&&age>=APPROACH_MS&&age<LIFT_MS)for(int i=0;i<7;i++){int yy=sy+14+(int)((age/25u+i*11u)%36u);pixel(ship+(i-3)*3,yy,WHITE);}
  encounter_draw(now,ship,sy,ink);
@@ -768,7 +796,7 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
  if(score_x>text_width(title,FONT_SMALL)+12)text(score_x,156,num,pink,FONT_SMALL);
  int len=lesson_length(),cell=228/len;
  for(int i=0;i<len;i++)rect(6+i*cell,173,cell-3,3,i<lesson_step?neon:RGB(40,48,64));
- if(lesson_wait==2){text(5,180,"ALL WORLDS MASTERED",WHITE,FONT_SMALL);text(5,199,"ENV: FREE PLAY",neon,FONT_SMALL);}
+ if(lesson_wait==2){text(5,180,boss_rush?"ALL 5 BOSSES CAPTURED":"ALL WORLDS MASTERED",WHITE,FONT_SMALL);text(5,199,boss_rush?"EDIT: EXIT RUSH":"ENV: FREE PLAY",neon,FONT_SMALL);}
  else if(lesson_wait){text(5,176,boss_stage?"BOSS BEAM LOCKED!":"SEQUENCE COMPLETE!",WHITE,FONT_SMALL);text(5,196,boss_stage?"GUARDIAN CAPTURE":"KEYS OFF - ENCOUNTER",neon,FONT_SMALL);}
  else {
   int next=lesson_next_pitch();
@@ -789,7 +817,7 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
   text(5,208,msg,ink,FONT_SMALL);
  }
  rect(0,footer,240,h,BLACK);
- text(5,footer,"SAVE: LEARN OFF",WHITE,FONT_SMALL);
+ text(5,footer,boss_rush?"EDIT: EXIT BOSS RUSH":"SAVE: LEARN OFF",WHITE,FONT_SMALL);
 }
 void lw_offworld_draw(void){
  uint16_t neon=RGB(70,220,255),pink=RGB(255,90,180);
@@ -804,11 +832,11 @@ void lw_offworld_draw(void){
  static const char *const labels[4]={"K1 SWELL","K2 DRIFT","K3 SPACE","K4 RAIN"};
  static const char *const world_labels[4]={"K1 AMBI","K2 EVENT","K3 LOGS","K4 WORLD"};
  uint32_t now=millis();
- text(8,25,world_page?"WORLD SETTINGS":lesson?"ALIEN MUSIC QUEST":backing_style?backing_names[backing_style]:names[preset],pink,FONT_SMALL);
- if(lesson){char level[12];format_int(level,scene+1);text(207,25,level,neon,FONT_SMALL);}
+ text(8,25,world_page?"WORLD SETTINGS":boss_rush?"BOSS RUSH":lesson?"ALIEN MUSIC QUEST":backing_style?backing_names[backing_style]:names[preset],pink,FONT_SMALL);
+ if(lesson){char level[12];format_int(level,boss_rush?(scene+1)/3:scene+1);text(207,25,level,neon,FONT_SMALL);}
  alien_draw(now);
  if(success_active(now)){
-  const char *msg=success_boss?(scene==2?"RICK ROSS ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
+  const char *msg=success_boss?(scene==2?"RICK ROSS ABDUCTED!":scene==5?"LIL WAYNE ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
  }
@@ -823,7 +851,7 @@ void lw_offworld_draw(void){
   if(learn_on)backing_guide(now,neon,pink,174);
   else {text(5,174,"PLAY ANY NOTE",WHITE,FONT_SMALL);text(5,190,"MUSIC + ENCOUNTERS ON",neon,FONT_SMALL);}
   text(5,207,learn_on?"SAVE: LEARN OFF":"SAVE: LEARN ON",WHITE,FONT_SMALL);
-  text(5,223,"LFO TRACK / ENV QUEST",WHITE,FONT_SMALL);return;
+  text(5,223,"ENV QUEST / EDIT BOSS RUSH",WHITE,FONT_SMALL);return;
  }
  for(int i=0;i<4;i++){
   int x=5+i*59;char val[12];int v=macros[i];
@@ -842,7 +870,7 @@ void lw_offworld_draw(void){
  text(125,207,"PRESET: SOUND",WHITE,FONT_SMALL);
  if(world_page){text(5,221,"SEL NEXT / GLO AUTO / EDIT EVENT",WHITE,FONT_SMALL);}
 
- else text(5,221,learn_on?"SAVE: LEARN OFF":"SAVE: LEARN ON",WHITE,FONT_SMALL);
+ else text(5,221,"ENV QUEST / EDIT BOSS RUSH",WHITE,FONT_SMALL);
 }
 #ifdef PLAT_HOST
 int lw_offworld_expect(const char *name,int *v){
@@ -865,6 +893,7 @@ int lw_offworld_expect(const char *name,int *v){
  else if(!strcmp(name,"offworld_lesson"))*v=lesson;
  else if(!strcmp(name,"offworld_lesson_step"))*v=lesson_step;
  else if(!strcmp(name,"offworld_boss"))*v=boss_stage;
+ else if(!strcmp(name,"offworld_boss_rush"))*v=boss_rush;
  else if(!strcmp(name,"offworld_boss_event"))*v=event_boss;
  else if(!strcmp(name,"offworld_boss_done"))*v=(int)boss_done;
  else if(!strcmp(name,"offworld_boss_count"))*v=(int)boss_count;
