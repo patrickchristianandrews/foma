@@ -92,11 +92,13 @@ turn K3 10
 expect room_storm_stage 3
 wait 1200
 expect room_storm_count >0
+expect room_thunder_peak >2000
 expect room_storm_flashes 0
 turn K3 10
 expect room_storm_stage 4
 wait 12000
 expect room_storm_flashes >0
+expect room_lightning_peak >2000
 turn K3 10
 expect room_storm_stage 5
 wait 7000
@@ -113,8 +115,13 @@ tapkey w0
 expect peak_db_min -45
 turn K2 50
 expect room_backing_level 100
+tap SEL
+tap SEL
+tap SEL
+expect room_layers 0
 tap PLAY
-wait 500
+wait 5000
+expect room_kick_peak >3500
 tap SAVE
 expect library_edit 1
 tap SAVE

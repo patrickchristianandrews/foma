@@ -148,11 +148,13 @@ static volatile uint8_t animalTrigger;
 static uint32_t animalPhase, animalRemaining;
 static int32_t ambientLow, thunderEnv;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
-static int32_t stormLow,stormThunder;
+static int32_t stormLow,stormThunder,stormCrack,stormRumbleLow;
+static uint32_t stormPhase;
+static volatile uint8_t storm_crack_trigger;
 static uint32_t storm_next,storm_flash_until,storm_rumble_due;
 static volatile uint8_t storm_trigger;
 #ifdef PLAT_HOST
-static unsigned storm_count,storm_flash_count;
+static unsigned storm_count,storm_flash_count,storm_rumble_peak,storm_crack_peak,room_kick_peak;
 #endif
 static int storm_stage(void){unsigned a=ambientLevel;return a==0?0:a<25?1:a<50?2:a<70?3:a<85?4:5;}
 static const char *const storm_names[]={"OFF","LIGHT RAIN","HEAVIER RAIN","RAIN + THUNDER","THUNDER + LIGHTNING","HEAVY STORM"};
@@ -283,7 +285,11 @@ void audio(int32_t *out,uint32_t frames){
 #endif
  while(tail!=head){Event e=queue[tail];tail=(tail+1)&63;
  if(e.drum==128){if(e.voice<NV&&v[e.voice].sh>10)v[e.voice].sh=10;continue;}
- if(e.drum){drumTail=e.sh;drumPan=e.pan;if(e.drum&1){ke=e.amp;ki=e.inc;kbase=e.inc/7;}if(e.drum&2)se=e.amp*3/4+e.idx*30;if(e.drum&12)he=e.amp/2+e.idx*20;}
+ if(e.drum){drumTail=e.sh;drumPan=e.pan;if(e.drum&1){ke=e.amp;ki=e.inc;kbase=e.inc/7;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio){ke=e.amp+e.amp/2;kp=0;ki=note_inc(48);kbase=note_inc(38);drumTail=13;}
+#endif
+ }if(e.drum&2)se=e.amp*3/4+e.idx*30;if(e.drum&12)he=e.amp/2+e.idx*20;}
  else {Voice *a=&v[e.voice];a->inc=e.inc;a->env=e.amp<<14;a->idx=e.idx;a->sh=e.sh;a->ratio=e.ratio;a->pan=e.pan;a->age=0;int ch=1;for(int j=1;j<NC;j++)if(e.voice>=vb[j]&&e.voice<vb[j]+vn[j]){ch=j;break;}a->attack=(uint32_t)attackMs[ch]*44u;}}
  /* Stop releases active voices smoothly on the audio thread. */
  if(releaseRequested){releaseRequested=0;for(int j=0;j<NV;j++)if(v[j].sh>10)v[j].sh=10;if(drumTail>10)drumTail=10;}
@@ -298,7 +304,15 @@ void audio(int32_t *out,uint32_t frames){
  mix_sample(signal,a->pan,&sum,&left,&right);
  a->env-=a->env>>a->sh;}
  noise^=noise<<13;noise^=noise>>17;noise^=noise<<5;int32_t nz=(int32_t)(noise>>17)-16384;
- if(ke>32){kp+=ki;ki-=(ki-kbase)>>9;drums+=(sine(kp)*ke)>>17;ke-= (ke>>drumTail) ? (ke>>drumTail) : 1;}
+ if(ke>32){kp+=ki;ki-=(ki-kbase)>>9;int32_t kick=(sine(kp)*ke)>>17;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio){kick+=(sine(kp*2u)*(ke/4))>>17;kick+=kick/2;
+#ifdef PLAT_HOST
+ unsigned a=(unsigned)(kick<0?-kick:kick);if(a>room_kick_peak)room_kick_peak=a;
+#endif
+ }
+#endif
+ drums+=kick;ke-= (ke>>drumTail) ? (ke>>drumTail) : 1;}
  if(se>32){drums+=(nz*se)>>17;se-= (se>>(drumTail-1)) ? (se>>(drumTail-1)) : 1;}
  if(he>32){drums+=((nz-prevNoise)*he)>>18;he-= (he>>(drumTail-1)) ? (he>>(drumTail-1)) : 1;}prevNoise=nz;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
@@ -308,7 +322,8 @@ void audio(int32_t *out,uint32_t frames){
  mix_sample(drums,drumPan,&sum,&left,&right);
  /* Separate optional weather ambience and dog/bird calls. */
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- if(!room_audio||ambientLevel<50){stormThunder=0;storm_trigger=0;}
+ if(!room_audio||ambientLevel<50){stormThunder=stormRumbleLow=0;storm_trigger=0;}
+ if(!room_audio||ambientLevel<70){stormCrack=0;storm_crack_trigger=0;}
 #endif
  if(ambientLevel||animalLevel||animalRemaining){
   ambientRng^=ambientRng<<13;ambientRng^=ambientRng>>17;ambientRng^=ambientRng<<5;
@@ -324,11 +339,30 @@ void audio(int32_t *out,uint32_t frames){
     int32_t rain=(white-stormLow)*(a+8)/420;
     if(a>=25)rain+=stormLow*(a-20)/100;
     if(a>=50){
-     if(storm_trigger){storm_trigger=0;stormThunder=65536;}
+     if(storm_trigger){storm_trigger=0;stormThunder=96000;stormPhase=0;}
      if(stormThunder>0){
-      int32_t envelope=stormThunder>60000?(65536-stormThunder)/16:stormThunder/32;
-      rain+=((ambientLow*3+stormLow/2)*envelope/4096)*(a-25)/64;
-      stormThunder-=2+stormThunder/16384;
+      /* Audible bass and mid-bass rumble, with a rolling two-second tail.
+       * The extra harmonic makes it audible on small speakers as well. */
+      stormRumbleLow+=(white-stormRumbleLow)/64;
+      stormPhase+=97391u*(62u+(unsigned)(stormThunder/4000));
+      int32_t envelope=stormThunder>92000?(96000-stormThunder)*2:stormThunder/12;
+      int32_t rumble=(sine(stormPhase)/5+sine(stormPhase*2u)/12+stormRumbleLow*4+stormLow/2);
+      rumble=(rumble*envelope/8192)*(a+35)/100;
+      rumble=clamp(rumble,-11000,11000);rain+=rumble;
+#ifdef PLAT_HOST
+      unsigned r=(unsigned)(rumble<0?-rumble:rumble);if(r>storm_rumble_peak)storm_rumble_peak=r;
+#endif
+      stormThunder--;
+     }
+     if(a>=70){
+      if(storm_crack_trigger){storm_crack_trigger=0;stormCrack=4800;}
+      if(stormCrack>0){
+       int32_t crack=(white-stormLow)*(stormCrack/16)/640;
+       crack=clamp(crack,-8000,8000);rain+=crack;stormCrack--;
+#ifdef PLAT_HOST
+       unsigned r=(unsigned)(crack<0?-crack:crack);if(r>storm_crack_peak)storm_crack_peak=r;
+#endif
+      }
      }
     }else {storm_trigger=0;stormThunder=0;}
     sum+=rain;
@@ -593,7 +627,11 @@ static void weather_transport(uint32_t now){
   if(!(room_layer_masks[room_layers]&(1u<<ch)))continue;
 #endif
   if(!ch){
-   note&=weather.music.drum_mask;
+   note&=weather.music.drum_mask
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+    |(weather.place!=LIQUID_MOON?1:0)
+#endif
+   ;
    if(note)sound_at_root(ch,note,root,part,weather.music.style,
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  room_backing_level
@@ -654,7 +692,8 @@ static int weather_fahrenheit(int c10){
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 static void storm_update(uint32_t now){
  int stage=storm_stage();
- if(stage<3){storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=0;return;}
+ if(stage<3){storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;return;}
+ if(stage<4){storm_flash_until=storm_rumble_due=0;storm_crack_trigger=0;}
  if(!storm_next)storm_next=now+500u;
  if(storm_rumble_due&&(int32_t)(now-storm_rumble_due)>=0){
   storm_rumble_due=0;storm_trigger=1;
@@ -664,7 +703,7 @@ static void storm_update(uint32_t now){
  }
  if((int32_t)(now-storm_next)>=0){
   if(stage>=4){
-   storm_flash_until=now+240u;
+   storm_flash_until=now+240u;storm_crack_trigger=1;
    storm_rumble_due=now+(stage==5?350u:800u);
 #ifdef PLAT_HOST
    storm_flash_count++;
@@ -1551,6 +1590,9 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_storm_stage"))*v=storm_stage();
  else if(!strcmp(name,"room_storm_count"))*v=(int)storm_count;
  else if(!strcmp(name,"room_storm_flashes"))*v=(int)storm_flash_count;
+ else if(!strcmp(name,"room_thunder_peak"))*v=(int)storm_rumble_peak;
+ else if(!strcmp(name,"room_lightning_peak"))*v=(int)storm_crack_peak;
+ else if(!strcmp(name,"room_kick_peak"))*v=(int)room_kick_peak;
  else if(!strcmp(name,"room_fx_amount"))*v=room_fx_amount;
  else if(!strcmp(name,"room_weather_edit"))*v=room_weather_edit;
  else return 0;
@@ -1648,7 +1690,7 @@ static void library_capture(LibrarySlot *s){
   memcpy(mix->song.session.project.pat,weather.pattern,sizeof weather.pattern);mix->song.harmony=weather.harmony;
   mix->song.session.presets[7]=room_patch;
   mix->song.session.project.mute|=(uint8_t)~room_layer_masks[room_layers];
-  for(int part=0;part<NS;part++)for(int i=0;i<16;i++)mix->song.session.project.pat[part][0][i]&=weather.music.drum_mask;
+  for(int part=0;part<NS;part++)for(int i=0;i<16;i++)mix->song.session.project.pat[part][0][i]&=(weather.music.drum_mask|(weather.place!=LIQUID_MOON?1:0));
  }
 }
 static int library_load_slot(int slot,int play,uint32_t now){
@@ -1950,7 +1992,7 @@ void loop(void){
   if(weather.playing)releaseRequested=1;
   ambientLevel=animalLevel=animalTrigger=0;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- room_audio=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=0;
+ room_audio=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;
 #endif
   weather.playing=0;
   weather.octHeld=0;
