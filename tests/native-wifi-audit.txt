@@ -85,6 +85,25 @@ turn K2 -10
 expect room_backing_level 80
 turn K3 10
 expect room_air 20
+expect room_storm_stage 1
+turn K3 10
+expect room_storm_stage 2
+turn K3 10
+expect room_storm_stage 3
+wait 1200
+expect room_storm_count >0
+expect room_storm_flashes 0
+turn K3 10
+expect room_storm_stage 4
+wait 12000
+expect room_storm_flashes >0
+turn K3 10
+expect room_storm_stage 5
+wait 7000
+expect room_storm_count >1
+turn K3 -50
+expect room_storm_stage 0
+expect room_air 0
 turn K4 -10
 expect room_fx_amount 80
 turn K2 -40

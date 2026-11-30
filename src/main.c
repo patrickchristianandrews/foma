@@ -147,6 +147,16 @@ static volatile uint8_t ambientLevel, animalLevel, ambientMode;
 static volatile uint8_t animalTrigger;
 static uint32_t animalPhase, animalRemaining;
 static int32_t ambientLow, thunderEnv;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+static int32_t stormLow,stormThunder;
+static uint32_t storm_next,storm_flash_until,storm_rumble_due;
+static volatile uint8_t storm_trigger;
+#ifdef PLAT_HOST
+static unsigned storm_count,storm_flash_count;
+#endif
+static int storm_stage(void){unsigned a=ambientLevel;return a==0?0:a<25?1:a<50?2:a<70?3:a<85?4:5;}
+static const char *const storm_names[]={"OFF","LIGHT RAIN","HEAVIER RAIN","RAIN + THUNDER","THUNDER + LIGHTNING","HEAVY STORM"};
+#endif
 static uint32_t ambientRng=0x9e3779b9u;
 typedef struct {uint8_t voice,sh,drum,ratio;uint32_t inc;int32_t amp,idx;int8_t pan;} Event;
 static Event queue[64];
@@ -302,10 +312,34 @@ void audio(int32_t *out,uint32_t frames){
   int32_t white=(int32_t)(ambientRng>>17)-16384;
   ambientLow+=(white-ambientLow)/128;
   if(ambientLevel){
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   if(room_audio){
+    /* Continuous rain increases with F3; low-pass noise supplies distant
+     * thunder without extra samples, voices or allocations. */
+    int a=ambientLevel;
+    stormLow+=(white-stormLow)/16;
+    int32_t rain=(white-stormLow)*(a+8)/420;
+    if(a>=25)rain+=stormLow*(a-20)/100;
+    if(a>=50){
+     if(storm_trigger){storm_trigger=0;stormThunder=65536;}
+     if(stormThunder>0){
+      int32_t envelope=stormThunder>60000?(65536-stormThunder)/16:stormThunder/32;
+      rain+=(ambientLow*3+stormLow/2)*envelope*(a-25)/262144;
+      stormThunder-=2+stormThunder/16384;
+     }
+    }else {storm_trigger=0;stormThunder=0;}
+    sum+=rain;
+   }else
+#endif
+   {
    int32_t texture=ambientMode==2?ambientLow*3:ambientMode==1?(white-ambientLow)/3:(white-ambientLow)/6;
    if(ambientMode==3){if((ambientRng&0x1ffffu)==0)thunderEnv=12000;texture+=ambientLow*(thunderEnv/256)/16;if(thunderEnv>0)thunderEnv--;}
    sum+=texture*ambientLevel/400;
+   }
   }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+  else if(room_audio){storm_trigger=0;stormThunder=0;}
+#endif
   if(animalTrigger){animalTrigger=0;animalRemaining=12000;animalPhase=0;}
   if(animalRemaining){
    uint32_t elapsed=12000-animalRemaining;
@@ -614,6 +648,34 @@ static int weather_fahrenheit(int c10){
  int f50=c10*9+1600;
  return (f50+(f50>=0?25:-25))/50;
 }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+static void storm_update(uint32_t now){
+ int stage=storm_stage();
+ if(stage<3){storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=0;return;}
+ if(!storm_next)storm_next=now+500u;
+ if(storm_rumble_due&&(int32_t)(now-storm_rumble_due)>=0){
+  storm_rumble_due=0;storm_trigger=1;
+#ifdef PLAT_HOST
+  storm_count++;
+#endif
+ }
+ if((int32_t)(now-storm_next)>=0){
+  if(stage>=4){
+   storm_flash_until=now+240u;
+   storm_rumble_due=now+(stage==5?350u:800u);
+#ifdef PLAT_HOST
+   storm_flash_count++;
+#endif
+  }else{
+   storm_trigger=1;
+#ifdef PLAT_HOST
+   storm_count++;
+#endif
+  }
+  storm_next=now+(stage==5?3500u:stage==4?6500u:8500u)+rnd(2500u);
+ }
+}
+#endif
 static void weather_hud(uint32_t now){
  const uint16_t peach=RGB(255,174,117), purple=RGB(183,137,235), dim=RGB(103,66,76);
  const uint16_t sky=RGB(18,17,37);
@@ -626,10 +688,15 @@ static void weather_hud(uint32_t now){
  int night=minute<360||minute>=1080;
  int snow=code>=71&&code<=77;
  int rain=(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95;
+ int drops=29,fall=35,length=6,flash=!moon&&code>=95&&now%2600u<100u;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ int stage=storm_stage();
+ if(stage){rain=1;snow=0;drops=8+ambientLevel*3/5;fall=45-ambientLevel/3;length=3+ambientLevel/10;flash=stage>=4&&storm_flash_until&&(int32_t)(storm_flash_until-now)>0;}
+#endif
  rect(0,0,240,240,RGB(49,30,49));
  text(8,5,"TIDBIT WEATHER ROOM",peach,FONT_SMALL);
  text(8,22,moon?"THE MOON":liquid_places[weather.place].name,WHITE,FONT_SMALL);
- rect(61,43,166,105,night?sky:RGB(64,104,132));
+ rect(61,43,166,105,flash?RGB(152,169,200):night?sky:RGB(64,104,132));
  if(!moon&&code!=0){
   for(int i=0;i<3;i++){
    int cx=65+(int)((now/160u+i*53u)%128u);
@@ -638,7 +705,7 @@ static void weather_hud(uint32_t now){
   }
  }
  if(!moon&&code==45)for(int i=0;i<5;i++)rect(64,80+i*11,160,3,RGB(152,158,172));
- if(!moon&&code>=95&&now%2600u<100u){
+ if(flash){
   line(180,49,168,77,WHITE);line(168,77,181,75,WHITE);line(181,75,163,100,WHITE);
  }
  for(int i=0;i<8;i++){
@@ -648,11 +715,11 @@ static void weather_hud(uint32_t now){
  }
  if(night||moon){rect(192,51,13,13,peach);rect(197,48,10,12,sky);}
  else rect(192,51,15,15,RGB(255,220,100));
- if(!moon&&(rain||snow))for(int i=0;i<29;i++){
+ if(!moon&&(rain||snow))for(int i=0;i<drops;i++){
   int x=65+(i*37+(snow?now/180:now/90))%155;
-  int y=47+(i*19+now/(snow?180:35))%88;
+  int y=47+(i*19+now/(snow?180:fall))%88;
   if(snow)rect(x,y,2,2,WHITE);
-  else line(x,y,x-3,y+6,RGB(120,142,185));
+  else line(x,y,x-3,clamp(y+length,47,145),RGB(120,142,185));
  }
  frame(59,41,170,109,peach);
  line(144,42,144,148,peach);line(60,94,227,94,peach);
@@ -794,9 +861,9 @@ static void weather_hud(uint32_t now){
   }else{
    text(8,151,"F1 BPM",peach,FONT_SMALL);format_int(value,room_bpm());text(73,151,value,WHITE,FONT_SMALL);
    text(124,151,"F2 MIX",peach,FONT_SMALL);format_int(value,room_backing_level);text(190,151,value,WHITE,FONT_SMALL);
-   text(8,168,"F3 AIR",peach,FONT_SMALL);format_int(value,ambientLevel);text(73,168,value,WHITE,FONT_SMALL);
+   text(8,168,"F3 RAIN",peach,FONT_SMALL);format_int(value,ambientLevel);text(73,168,value,WHITE,FONT_SMALL);
    text(124,168,"F4 FX",peach,FONT_SMALL);format_int(value,room_fx?room_fx_amount:0);text(190,168,value,WHITE,FONT_SMALL);
-   text(8,184,"GLO: WEATHER / FX: TYPE",purple,FONT_SMALL);
+   text(8,184,storm_names[storm_stage()],purple,FONT_SMALL);
   }
  }
 #endif
@@ -1478,6 +1545,9 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_tempo_offset"))*v=room_tempo_offset;
  else if(!strcmp(name,"room_backing_level"))*v=room_backing_level;
  else if(!strcmp(name,"room_air"))*v=ambientLevel;
+ else if(!strcmp(name,"room_storm_stage"))*v=storm_stage();
+ else if(!strcmp(name,"room_storm_count"))*v=(int)storm_count;
+ else if(!strcmp(name,"room_storm_flashes"))*v=(int)storm_flash_count;
  else if(!strcmp(name,"room_fx_amount"))*v=room_fx_amount;
  else if(!strcmp(name,"room_weather_edit"))*v=room_weather_edit;
  else return 0;
@@ -1810,7 +1880,7 @@ void loop(void){
    if(!room_weather_edit||weather_fresh(now)){
     wd=encoder(ENC_KNOB1);if(wd){room_tempo_offset=clamp(room_tempo_offset+wd,-60,60);room_controls_until=now+5500u;}
     wd=encoder(ENC_KNOB2);if(wd){room_backing_level=clamp(room_backing_level+wd*2,0,100);room_controls_until=now+5500u;}
-    wd=encoder(ENC_KNOB3);if(wd){ambientLevel=clamp(ambientLevel+wd*2,0,100);unsigned code=weather_fresh(now)?weather.reading.code:offlineCodes[offlineScene];ambientMode=code>=95?3:code>=51&&code<=82?1:2;room_controls_until=now+5500u;}
+    wd=encoder(ENC_KNOB3);if(wd){ambientLevel=clamp(ambientLevel+wd*2,0,100);unsigned code=weather_fresh(now)?weather.reading.code:offlineCodes[offlineScene];ambientMode=1;(void)code;room_controls_until=now+5500u;}
     wd=encoder(ENC_KNOB4);if(wd){if(!room_fx&&wd>0){room_fx=2;room_fx_amount=0;}room_fx_amount=clamp(room_fx_amount+wd*2,0,100);room_controls_until=now+5500u;}
    }else {
    #endif
@@ -1853,6 +1923,9 @@ void loop(void){
      sound_at_root(3,whiteKey[k%12]+7*(k/12),root,0,weather.music.style,100);
    }
 #endif
+   #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   storm_update(now);
+   #endif
    weather_transport(now);
    int catchup=0;
    while(playing && (int32_t)(now-due)>=0 && catchup++<4){
@@ -1874,7 +1947,7 @@ void loop(void){
   if(weather.playing)releaseRequested=1;
   ambientLevel=animalLevel=animalTrigger=0;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- room_audio=0;
+ room_audio=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=0;
 #endif
   weather.playing=0;
   weather.octHeld=0;
