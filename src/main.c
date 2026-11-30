@@ -140,7 +140,7 @@ static const char *knobGuide[]={"TEMPO  LEVEL  FM  TAIL","TEMPO  LEVEL  FM  TAIL
 static int clamp(int value,int low,int high){return value<low?low:value>high?high:value;}
 static int wrap(int value,int count){return (value%count+count)%count;}
 
-static const char *names[8]={"BEAR","CAT","BUNNY","CHICK","CLOUD","ALIEN","GHOST","TIDBIT"};
+static const char *names[8]={"BEAR","CAT","BUNNY","CHICK","CLOUD","ALIEN","MONKEY","TIDBIT"};
 static const char *sections[5]={"INTRO","VERSE","CHORUS","BRIDGE","OUTRO"};
 
 static const uint8_t scale[2][7]={{0,2,4,5,7,9,11},{0,2,3,5,7,8,10}};
@@ -1093,8 +1093,8 @@ static void portrait_at(int i,int x,int y){
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  portrait_x=x;portrait_y=y;
 #endif
- static const uint16_t palette[]={RGB(201,139,90),RGB(180,140,240),RGB(255,226,122),RGB(127,208,255),RGB(255,179,217),RGB(143,240,164),RGB(255,210,166)};
- static const uint16_t light[]={RGB(243,210,176),RGB(236,220,255),RGB(255,246,201),RGB(223,244,255),RGB(255,227,241),RGB(215,255,224),RGB(255,240,224)};
+ static const uint16_t palette[]={RGB(201,139,90),RGB(180,140,240),RGB(255,226,122),RGB(127,208,255),RGB(255,179,217),RGB(143,240,164),RGB(183,116,72)};
+ static const uint16_t light[]={RGB(243,210,176),RGB(236,220,255),RGB(255,246,201),RGB(223,244,255),RGB(255,227,241),RGB(215,255,224),RGB(249,208,158)};
  int muted=(p.mute&(1<<i))!=0;
  uint32_t now=millis();
  int hit=(int32_t)(active[i]-now)>0&&!muted;
@@ -1118,7 +1118,19 @@ static void portrait_at(int i,int x,int y){
   if(i==3){mascot_ellipse(cx-9,cy,2,3,c);mascot_ellipse(cx+9,cy,2,3,c);for(int k=-1;k<=1;k++)mascot_ellipse(cx+k*2,y+3,1,3,c);}
   if(i==5){line(cx-4,y+5,cx-7,y+1,out);line(cx+4,y+5,cx+7,y+1,out);mascot_ellipse(cx-7,y+1,1,1,pink);mascot_ellipse(cx+7,y+1,1,1,pink);}
   if(i==4){mascot_ellipse(cx,y+1,4,1,RGB(255,196,0));for(int k=-1;k<=1;k++){mascot_ellipse(cx+k*6,cy,5,5,out);mascot_ellipse(cx+k*6,cy,4,4,c);}mascot_ellipse(cx,cy-3,6,5,c);}
-  else if(i==6){mascot_ellipse(cx,cy,8,7,out);rect(cx-8,cy,17,6,out);rect(cx-7,cy,15,5,c);mascot_ellipse(cx,cy,7,6,c);for(int k=-1;k<=1;k++)mascot_ellipse(cx+k*5,y+16,2,1,c);line(cx-4,y+4,cx,y,out);line(cx,y,cx+4,y+4,out);rect(cx-2,y+2,5,2,pink);pixel(cx,y,WHITE);}
+  else if(i==6){
+   /* Monkey: round ears, brown fur, heart-shaped cream face and tuft.
+    * Keep the original 24x18 footprint and shared singing animation. */
+   for(int k=-1;k<=1;k+=2){
+    mascot_ellipse(cx+k*9,cy-1,3,4,out);
+    mascot_ellipse(cx+k*9,cy-1,2,3,c);
+    mascot_ellipse(cx+k*9,cy-1,1,2,l);
+   }
+   mascot_ellipse(cx,cy,9,7,out);mascot_ellipse(cx,cy,8,6,c);
+   line(cx-3,y+4,cx-1,y+1,out);line(cx-1,y+1,cx+2,y+3,out);
+   mascot_ellipse(cx-3,cy-1,4,4,l);mascot_ellipse(cx+3,cy-1,4,4,l);
+   mascot_ellipse(cx,cy+3,6,3,l);pixel(cx,cy+1,out);
+  }
   else {mascot_ellipse(cx,cy,9,7,out);mascot_ellipse(cx,cy,8,6,c);}
   if(i==0||i==1||i==3)mascot_ellipse(cx,cy+3,4,3,l);
   int blink=muted||((now/130u+i*3u)%37u==0);
@@ -1132,7 +1144,7 @@ static void portrait_at(int i,int x,int y){
   if(i==1){for(int k=-1;k<=1;k+=2){line(cx+k*6,cy+2,cx+k*11,cy+1,out);line(cx+k*6,cy+3,cx+k*11,cy+4,out);}}
   if(hit){mascot_ellipse(cx,cy+3,2,2,out);pixel(cx,cy+4,pink);}
   else if(i==3){line(cx-2,cy+2,cx+2,cy+2,RGB(255,181,74));pixel(cx,cy+3,RGB(255,181,74));}
-  else if(i==6)mascot_ellipse(cx,cy+3,1,1,out);
+  else if(i==6){line(cx-2,cy+2,cx-1,cy+3,out);line(cx-1,cy+3,cx+1,cy+3,out);line(cx+1,cy+3,cx+2,cy+2,out);}
   else {line(cx-2,cy+2,cx-1,cy+3,out);line(cx-1,cy+3,cx+1,cy+3,out);line(cx+1,cy+3,cx+2,cy+2,out);}
   if(i==2){pixel(cx,cy+4,WHITE);pixel(cx-2,y+17,pink);pixel(cx+2,y+17,pink);}
  }
