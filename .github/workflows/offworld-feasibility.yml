@@ -2,7 +2,7 @@ name: Liquid Wave Neon Tides release candidate
 on:
   push:
     branches: [liquid-wave-offworld-development]
-    paths: ['native/**', 'src/**', 'tests/offworld-mode.txt', '.github/workflows/offworld-feasibility.yml']
+    paths: ['native/**', 'src/**', 'tests/**', '.github/workflows/offworld-feasibility.yml']
   workflow_dispatch:
 permissions:
   contents: write
