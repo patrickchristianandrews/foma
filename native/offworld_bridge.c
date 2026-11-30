@@ -25,7 +25,8 @@ static uint32_t latched;
 static uint32_t event_at,event_next,event_count;
 static int event_kind,event_x,event_origin;
 static unsigned event_phase_mask;
-static int event_earned;
+static int event_earned,event_boss,success_boss;
+static unsigned boss_count;
 static uint32_t success_until,success_count;
 static int success_active(uint32_t now){return success_until&&(int32_t)(success_until-now)>0;}
 #define EVENT_MS 5200u
@@ -57,10 +58,10 @@ static void film_auto(uint32_t now){
  int next=(int)(film_seed%NWORLD);
  for(int i=0;i<NWORLD;i++,next=(next+1)%NWORLD)if(choices&(1u<<next)){film_cut(now,next);break;}
 }
-static void event_reset(uint32_t now){event_kind=0;event_earned=0;success_until=0;event_at=now;event_phase_mask=0;event_next=now+6000u+world_hash(now+scene)%7000u;}
+static void event_reset(uint32_t now){event_kind=0;event_earned=event_boss=success_boss=0;success_until=0;event_at=now;event_phase_mask=0;event_next=now+6000u+world_hash(now+scene)%7000u;}
 static void event_start(uint32_t now,int key){
  if(event_kind||success_active(now))return;
- event_earned=0;
+ event_earned=event_boss=success_boss=0;
  /* Free-play events are independent of learning; guided rewards are earned. */
  event_at=now;event_phase_mask=0;event_kind=1+scene;event_origin=ship_x(now);event_x=45+(int)(world_hash(now+(unsigned)key*37u)%150u);event_count++;
  event_next=now+EVENT_MS+6000u+world_hash(now+event_count)%7000u;
@@ -91,10 +92,44 @@ static const uint16_t lesson_steps[NWORLD][8]={
  {PC(0),PC(0),PC(7),PC(7),PC(9),PC(9),PC(7),PC(4)}
 };
 static const uint8_t lesson_lengths[NWORLD]={4,8,8,3,4,6,4,8};
+/* Guardian trials: each world has a harder second sequence. Later worlds
+ * demand tighter transitions, longer holds, chromatic fifths and triads.
+ * All targets fit the existing physical keyboard and pitch-class grader. */
+static const uint16_t boss_steps[NWORLD][8]={
+ {PC(0),PC(4),PC(7),PC(2),PC(0)},
+ {PC(0),PC(11),PC(9),PC(7),PC(5),PC(4),PC(2),PC(0)},
+ {PC(9),PC(7),PC(5),PC(4),PC(2),PC(0),PC(11),PC(9)},
+ {TRI(5,9,0),TRI(7,11,2),TRI(0,4,7),TRI(7,11,2)},
+ {PC(0),PC(2),PC(0),PC(4),PC(0),PC(7)},
+ {PC(0),PC(7),PC(2),PC(9),PC(4),PC(11),PC(6),PC(1)},
+ {TRI(9,0,4),TRI(7,11,2),TRI(5,9,0),TRI(0,4,7),TRI(9,0,4)},
+ {PC(0),PC(4),PC(7),TRI(0,4,7),PC(9),PC(11),TRI(7,11,2),TRI(0,4,7)}
+};
+static const uint8_t boss_lengths[NWORLD]={5,8,8,4,6,8,5,8};
+static const char *const boss_names[NWORLD]={"RING GUARDIAN","SPORE TITAN","VOID SENTINEL","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
+static int boss_stage;
+static unsigned boss_done;
+static uint32_t boss_due;
+
 static const char *const lesson_names[NWORLD]={"FIND THE NOTES","C MAJOR SCALE","A MINOR SCALE","MAJOR TRIADS","STEADY BEAT","PERFECT FIFTHS","CHORD JOURNEY","MELODY MISSION"};
 static const char *const pitch_names[12]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 static int lesson,lesson_step,lesson_wait,lesson_release,lesson_feedback,lesson_streak,learn_on;
 static unsigned lesson_score,lesson_done;
+static int lesson_length(void){return boss_stage?boss_lengths[scene]:lesson_lengths[scene];}
+static unsigned lesson_target(void){return lesson_step<lesson_length()?(boss_stage?boss_steps[scene][lesson_step]:lesson_steps[scene][lesson_step]):0;}
+static int lesson_is_chord(void){unsigned m=lesson_target();return m&&(m&(m-1u));}
+static int lesson_chord_root(void){
+ unsigned m=lesson_target();
+ for(int r=0;r<12;r++)if(m==TRI(r,(r+4)%12,(r+7)%12)||m==TRI(r,(r+3)%12,(r+7)%12))return r;
+ return 0;
+}
+static int lesson_chord_third(void){int r=lesson_chord_root();return (r+((lesson_target()&PC((r+3)%12))?3:4))%12;}
+static unsigned boss_window(void){return 2200u-(unsigned)scene*140u;}
+static unsigned boss_hold(int chord,int partial){
+ if(scene==4&&!chord)return 200u;
+ if(chord)return partial?300u:800u+(unsigned)scene*30u;
+ return 360u+(unsigned)scene*35u;
+}
 static const char *const backing_names[]={"OFF","ORBIT PULSE","NEBULA DRIFT","ALIEN GROOVE","STAR ARPEGGIO"};
 static const uint8_t backing_roots[4][4]={{9,5,0,7},{0,9,5,7},{9,7,5,7},{0,5,9,7}};
 static const uint16_t backing_ms[]={600,600,720,480,420};
@@ -111,7 +146,7 @@ static int guide_active(void){return learn_on&&backing_style&&!world_page&&!less
 static int guide_pitch(void){return (backing_root+(guide_step==1?(backing_minor?3:4):guide_step==2?7:0))%12;}
 static uint32_t backing_due,backing_hits,backing_flash,backing_notes;
 static unsigned backing_mask(void){return PC(backing_root)|PC((backing_root+(backing_minor?3:4))%12)|PC((backing_root+7)%12);}
-static unsigned backing_period(void){return lesson&&scene==4?600u:backing_ms[backing_style];}
+static unsigned backing_period(void){return lesson&&scene==4?(boss_stage?440u:600u):backing_ms[backing_style];}
 static void backing_stop(void){if(backing_running){eng_note_off(300);eng_note_off(301);}backing_running=0;}
 static void guide_reset(void){guide_step=guide_chord=guide_feedback=guide_done=0;guide_cut=cut_count;hold_reset();}
 static void backing_restart(uint32_t now){backing_stop();backing_beat=0;backing_due=now;guide_reset();}
@@ -131,11 +166,9 @@ static void backing_tick(uint32_t now){
  int root=backing_roots[backing_style-1][guide_active()&&!guide_done?guide_chord:beat/4];
  if(lesson&&scene==2&&!lesson_wait)root=9;
  if(lesson&&scene==4&&!lesson_wait)root=0;
- if(lesson&&(scene==3||scene==6)&&!lesson_wait){
-  static const uint8_t chord_roots[2][4]={{0,5,7,7},{9,5,0,7}};
-  root=chord_roots[scene==6][lesson_step];
- }
+ if(lesson&&!lesson_wait&&lesson_is_chord())root=lesson_chord_root();
  int minor=root==9;
+ if(lesson&&!lesson_wait&&lesson_is_chord())minor=lesson_chord_third()==(root+3)%12;
  backing_root=root;backing_minor=minor;
  int bass=36+root;
  if(part==0||backing_style==3){eng_note_on(300,(float)(bass+(backing_style==3&&part%2?12:0)),0.25f);backing_notes++;}
@@ -171,17 +204,15 @@ static unsigned lesson_pitch_mask(uint32_t held){
  for(int k=0;k<KEY_COUNT;k++)if(held&(1u<<k))mask|=PC((KEY_FIRST_NOTE+k)%12);
  return mask;
 }
-static unsigned lesson_target(void){return lesson_step<lesson_lengths[scene]?lesson_steps[scene][lesson_step]:0;}
-static int lesson_chord_root(void){static const uint8_t roots[2][4]={{0,5,7,7},{9,5,0,7}};return roots[scene==6][lesson_step<4?lesson_step:3];}
 static int lesson_next_pitch(void){
- if(scene==3||scene==6){int root=lesson_chord_root();return (root+(lesson_chord_pos==1?(root==9?3:4):lesson_chord_pos==2?7:0))%12;}
+ if(lesson_is_chord()){int root=lesson_chord_root();return lesson_chord_pos==1?lesson_chord_third():lesson_chord_pos==2?(root+7)%12:root;}
  unsigned target=lesson_target();for(int p=0;p<12;p++)if(target&PC(p))return p;return 0;
 }
-static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesson_feedback=lesson_chord_pos=0;lesson_beat=0;hold_reset();}
+static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesson_feedback=lesson_chord_pos=0;lesson_beat=boss_due=0;hold_reset();}
 /* SAVE is a single press, globally available in Neon Tides. Switching
  * learning off never resets an encounter or silences the backing track. */
 static void learning_set(uint32_t now,int enabled){
- learn_on=enabled;lesson=0;world_page=0;lesson_reset_step();
+ learn_on=enabled;lesson=0;boss_stage=0;world_page=0;lesson_reset_step();
  guide_reset();
  cut_due=now+18000u+film_seed%17000u;
 }
@@ -189,58 +220,67 @@ static void lesson_toggle(uint32_t now){
  if(lesson){learning_set(now,0);return;}
  learn_on=1;lesson=1;world_page=0;lesson_reset_step();backing_restart(now);
  eng_all_off();latched=0;
- drone=epic=0;lesson_score=lesson_done=0;lesson_streak=0;
+ drone=epic=0;lesson_score=lesson_done=boss_done=0;boss_stage=0;lesson_streak=0;
  film_cut(now,0);
 }
 static void lesson_correct(uint32_t now){
- lesson_feedback=1;lesson_feedback_at=now;lesson_streak++;lesson_score+=10u;
- lesson_step++;lesson_release=1;lesson_chord_pos=0;
- if(lesson_step>=lesson_lengths[scene]){
-  lesson_wait=1;lesson_done|=1u<<scene;
+ lesson_feedback=1;lesson_feedback_at=now;lesson_streak++;if(!boss_stage)lesson_score+=10u;
+ lesson_step++;lesson_release=1;lesson_chord_pos=0;boss_due=0;
+ if(lesson_step>=lesson_length()){
+  lesson_wait=1;
+  if(!boss_stage)lesson_done|=1u<<scene;
   earned_event(now);
+  if(boss_stage&&event_kind)event_boss=1;
  }
 }
-static void lesson_wrong(uint32_t now){hold_reset();lesson_feedback=-1;lesson_feedback_at=now;lesson_streak=0;lesson_release=1;lesson_chord_pos=0;lesson_errors++;}
+static void lesson_wrong(uint32_t now){
+ hold_reset();lesson_feedback=-1;lesson_feedback_at=now;lesson_streak=0;lesson_release=1;lesson_chord_pos=0;lesson_errors++;
+ if(boss_stage){lesson_step=0;lesson_beat=boss_due=0;}
+}
 static void lesson_input(uint32_t now,uint32_t pressed){
  if(!lesson)return;
  if(lesson_wait){
   if(!event_kind&&!success_active(now)){
-   if(lesson_done==255u){lesson_wait=2;return;}
-   film_cut(now,(scene+1)%NWORLD);lesson_reset_step();backing_restart(now);
+   if(!boss_stage){boss_stage=1;lesson_reset_step();lesson_release=1;backing_restart(now);return;}
+   /* A guardian is cleared only after its complete rendered encounter. */
+   if(!(boss_done&(1u<<scene))){lesson_reset_step();lesson_release=1;return;}
+   if(boss_done==255u){lesson_wait=2;return;}
+   boss_stage=0;film_cut(now,(scene+1)%NWORLD);lesson_reset_step();lesson_release=1;backing_restart(now);
   }
   return;
  }
- if(lesson_release){if(!keys())lesson_release=0;return;}
+ if(lesson_release){if(!keys()){lesson_release=0;if(boss_stage&&lesson_step)boss_due=now+boss_window();}return;}
  unsigned target=lesson_target(),held=lesson_pitch_mask(keys()),fresh=lesson_pitch_mask(pressed);
- int chord=scene==3||scene==6,expected=lesson_next_pitch();lesson_expected=expected;
+ int chord=lesson_is_chord(),expected=lesson_next_pitch();lesson_expected=expected;
+ if(boss_stage&&!hold_ms&&boss_due&&(int32_t)(now-boss_due)>0){lesson_wrong(now);lesson_feedback=-4;return;}
  if(hold_ms){
   if(held!=hold_mask){
    lesson_wrong(now);lesson_feedback=-3;return;
   }
   if(hold_progress(now)<100)return;
   hold_reset();
-  if(chord&&held!=target){lesson_chord_pos++;lesson_feedback=1;lesson_feedback_at=now;return;}
+  if(chord&&held!=target){lesson_chord_pos++;lesson_feedback=1;lesson_feedback_at=now;if(boss_stage)boss_due=now+boss_window();return;}
   lesson_correct(now);return;
  }
  if(!pressed)return;
  for(int pc=0;pc<12;pc++)if(fresh&PC(pc)){lesson_played=pc;if(pc!=expected)break;}
  if(chord){
-  if(held==target&&fresh==target){hold_begin(now,held,600);return;}
+  if(held==target&&fresh==target){hold_begin(now,held,boss_stage?boss_hold(1,0):600);return;}
   unsigned required=0;int root=lesson_chord_root();
   if(lesson_chord_pos>0)required|=PC(root);
-  if(lesson_chord_pos>1)required|=PC((root+(root==9?3:4))%12);
+  if(lesson_chord_pos>1)required|=PC(lesson_chord_third());
   if(fresh!=PC(expected)||held!=(required|PC(expected))){lesson_wrong(now);return;}
-  lesson_feedback=0;hold_begin(now,held,lesson_chord_pos==2?600:300);return;
+  lesson_feedback=0;hold_begin(now,held,boss_stage?boss_hold(1,lesson_chord_pos!=2):lesson_chord_pos==2?600:300);return;
  }
  if(held!=target||fresh!=target){lesson_wrong(now);return;}
  if(scene==4){
   if(lesson_step){
    int32_t delta=(int32_t)(now-lesson_beat);
-   if(delta<380||delta>820){lesson_step=0;lesson_beat=0;lesson_wrong(now);lesson_feedback=-2;return;}
+   if(delta<(boss_stage?340:380)||delta>(boss_stage?540:820)){lesson_step=0;lesson_beat=0;lesson_wrong(now);lesson_feedback=-2;return;}
   }
   lesson_beat=now;
  }
- lesson_feedback=0;hold_begin(now,target,scene==4?240:lesson_step==lesson_lengths[scene]-1?600:300);
+ lesson_feedback=0;hold_begin(now,target,boss_stage?boss_hold(0,0):scene==4?240:lesson_step==lesson_lengths[scene]-1?600:300);
 }
 static const uint8_t knobs[]={ENC_KNOB1,ENC_KNOB2,ENC_KNOB3,ENC_KNOB4};
 static int bound(int x,int low,int high){return x<low?low:x>high?high:x;}
@@ -254,8 +294,8 @@ void lw_offworld_enter(void){
  lw_offworld_echo_suspend();
  if(!lw_offworld_alloc()){init_error=2;lw_offworld_echo_resume();return;}
  octave=drone=epic=memory=scene=tone=0;vib=38;latched=0;
- select_preset(0);event_count=0;success_count=0;world_page=0;world_level=25;logs_on=1;auto_cut=1;idle_events=1;
- lesson=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=0;lesson_streak=0;
+ select_preset(0);event_count=0;success_count=boss_count=0;world_page=0;world_level=25;logs_on=1;auto_cut=1;idle_events=1;
+ lesson=boss_stage=0;learn_on=1;midi_held=0;lesson_reset_step();lesson_score=lesson_done=boss_done=0;lesson_streak=0;
  backing_style=1;backing_running=0;backing_notes=backing_hits=0;backing_flash=0;backing_root=9;backing_minor=1;guide_errors=lesson_errors=0;
  uint32_t now=millis();backing_restart(now);cut_count=0;film_seed=world_hash(now+123u);seen_worlds=1u;cut_at=now-400u;cut_due=now+18000u+film_seed%17000u;
 #ifdef PLAT_HOST
@@ -288,8 +328,11 @@ void lw_offworld_input(void){
  if(world_page&&button_pressed(BTN_SEL))film_cut(now,(scene+1)%NWORLD);
  if(world_page&&button_pressed(BTN_GLO)){auto_cut=!auto_cut;cut_due=now+18000u+film_seed%17000u;}
  if(event_kind&&now-event_at>=EVENT_MS&&((event_phase_mask&15u)==15u||now-event_at>=EVENT_MS+1800u)){
-  if(event_earned&&(event_phase_mask&15u)==15u){success_until=now+1600u;success_count++;}
-  event_kind=0;event_earned=0;
+  if(event_earned&&(event_phase_mask&15u)==15u){
+   success_until=now+1600u;success_count++;success_boss=event_boss;
+   if(event_boss){boss_count++;if(!(boss_done&(1u<<scene))){boss_done|=1u<<scene;lesson_score+=20u*boss_lengths[scene];}}
+  }
+  event_kind=0;event_earned=event_boss=0;
  }
  if(!lesson&&!hold_ms&&(!guide_active()||guide_done||(!guide_step&&!guide_chord)))film_auto(now);
  int d=encoder(ENC_PRESETS);
@@ -335,7 +378,7 @@ void lw_offworld_input(void){
  /* Keep only the current required key lit during its timed hold;
   * advance only when the scan completes. */
  int next=-1;
- if(learn_on&&lesson&&!lesson_wait&&(!(scene==3||scene==6)||!lesson_release))next=lesson_next_pitch();
+ if(learn_on&&lesson&&!lesson_wait&&(!lesson_is_chord()||!lesson_release))next=lesson_next_pitch();
  else if(guide_active()&&!guide_done&&guide_step<3)next=guide_pitch();
  int guided=learn_on&&(lesson||guide_active());
  for(int k=0;k<KEY_COUNT;k++){
@@ -414,6 +457,20 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  if((event_phase_mask&15u)==15u)completed_events|=1u<<(event_kind-1);
  if(age>=LIFT_MS&&age<FINISH_MS)abducted_worlds|=1u<<(event_kind-1);
 #endif
+ if(event_boss){
+  /* A much larger guardian, with an expanding energy shield and a full
+   * lift into the saucer. Geometry stays within the existing scene. */
+  int by=bound(y-14,sy+10,116);
+  if(age<LIFT_MS){
+   int r=age<APPROACH_MS?20:20-lift*8/1000;
+   orb(x,by,r,ink);orb(x,by,r-3,RGB(32,24,54));
+   rect(x-r/2,by-5,r,11,ink);orb(x-4,by-2,2,WHITE);orb(x+4,by-2,2,WHITE);
+   line(x-r,by-r/3,x-r-5,by-9,ink);line(x+r,by-r/3,x+r+5,by-9,ink);
+   line(x-6,by+7,x-10,by+13,WHITE);line(x+6,by+7,x+10,by+13,WHITE);
+   if(age<APPROACH_MS)frame(x-r-3,by-r-3,r*2+7,r*2+7,RGB(255,180,90));
+  }else if(age<FINISH_MS){orb(ship,sy+10,8,ink);orb(ship,sy+10,4,WHITE);}
+  return;
+ }
  switch(event_kind){
  case 1: /* abduct a vehicle */
   if(age<LIFT_MS)flying_car(lift_x,y,WHITE);
@@ -528,7 +585,15 @@ static void alien_draw(uint32_t now){
   else {int u=bound((int)(age-FINISH_MS),0,(int)(EVENT_MS-FINISH_MS));ship=event_x+(ship-event_x)*u/(int)(EVENT_MS-FINISH_MS);}
  }
  int boosted=learn_on&&backing_style&&backing_hits&&guide_feedback>0&&now-backing_flash<350u;
- saucer(ship,sy,now,ink,abduct?(age>=APPROACH_MS&&age<LIFT_MS?(boosted?46:30):0):((latched||pulse>3)?pulse+1:0),119);
+ saucer(ship,sy,now,ink,abduct?(age>=APPROACH_MS&&age<LIFT_MS?(event_boss?58:boosted?46:30):0):((latched||pulse>3)?pulse+1:0),119);
+ if(lesson&&boss_stage&&!abduct&&!success_active(now)){
+  int gx=120,gy=111;
+  orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
+  orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);
+  int health=(lesson_length()-lesson_step)*80/lesson_length();
+  rect(80,128,80,4,RGB(40,48,64));rect(80,128,health,4,RGB(255,170,100));
+  rect(5,46,142,16,BLACK);text(8,46,"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
+ }
  if(abduct&&age>=APPROACH_MS&&age<LIFT_MS)for(int i=0;i<7;i++){int yy=sy+14+(int)((age/25u+i*11u)%36u);pixel(ship+(i-3)*3,yy,WHITE);}
  encounter_draw(now,ship,sy,ink);
  for(int i=0;i<macros[3]/8;i++){unsigned q=world_hash((unsigned)i+scene*91u);
@@ -625,29 +690,31 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
  uint16_t ink=neon;
  int h=text_height(FONT_SMALL),footer=240-h;
  /* A dedicated title row, progress strip, keyboard and feedback row. */
- text(5,156,lesson_names[scene],neon,FONT_SMALL);
+ const char *title=boss_stage?boss_names[scene]:lesson_names[scene];
+ text(5,156,title,boss_stage?RGB(255,180,100):neon,FONT_SMALL);
  format_int(num,(int)lesson_score);
  int score_x=235-text_width(num,FONT_SMALL);
- if(score_x>text_width(lesson_names[scene],FONT_SMALL)+12)text(score_x,156,num,pink,FONT_SMALL);
- int len=lesson_lengths[scene],cell=228/len;
+ if(score_x>text_width(title,FONT_SMALL)+12)text(score_x,156,num,pink,FONT_SMALL);
+ int len=lesson_length(),cell=228/len;
  for(int i=0;i<len;i++)rect(6+i*cell,173,cell-3,3,i<lesson_step?neon:RGB(40,48,64));
  if(lesson_wait==2){text(5,180,"ALL WORLDS MASTERED",WHITE,FONT_SMALL);text(5,199,"ENV: FREE PLAY",neon,FONT_SMALL);}
- else if(lesson_wait){text(5,176,"SEQUENCE COMPLETE!",WHITE,FONT_SMALL);text(5,196,"KEYS OFF - ENCOUNTER",neon,FONT_SMALL);}
+ else if(lesson_wait){text(5,176,boss_stage?"BOSS BEAM LOCKED!":"SEQUENCE COMPLETE!",WHITE,FONT_SMALL);text(5,196,boss_stage?"GUARDIAN CAPTURE":"KEYS OFF - ENCOUNTER",neon,FONT_SMALL);}
  else {
   int next=lesson_next_pitch();
   lesson_keyboard(hold_ms||!(lesson_pitch_mask(keys())&PC(next))?next:-1,0,neon);
-  text(160,178,(scene==3||scene==6)?"ADD:":"NEXT:",WHITE,FONT_SMALL);
+  text(160,178,lesson_is_chord()?"ADD:":"NEXT:",WHITE,FONT_SMALL);
   text(160,194,pitch_names[next],neon,FONT_SMALL);
   if(hold_ms){strcpy(msg,"HOLD UNTIL SCAN ENDS");}
   else if(lesson_feedback<0&&now-lesson_feedback_at<1400u){
    ink=RGB(255,110,110);
    if(lesson_feedback==-3)strcpy(msg,"HOLD LONGER - RETRY");
    else if(lesson_feedback==-2)strcpy(msg,"OFF BEAT - RETRY");
+   else if(lesson_feedback==-4)strcpy(msg,"TOO SLOW - RESTART");
    else {strcpy(msg,"WRONG ");strcat(msg,pitch_names[lesson_played]);strcat(msg," TRY ");strcat(msg,pitch_names[lesson_expected]);}
   }else if(scene==4){
    strcpy(msg,lesson_step?"PLAY ON THE BEAT":"START WITH C");
   }else if(lesson_feedback>0&&now-lesson_feedback_at<700u)strcpy(msg,"CORRECT! NEXT KEY");
-  else strcpy(msg,(scene==3||scene==6)?"HOLD + ADD LIT KEY":"FOLLOW LIT KEY");
+  else strcpy(msg,lesson_is_chord()?"HOLD + ADD LIT KEY":boss_stage?"BOSS: FOLLOW LIT KEY":"FOLLOW LIT KEY");
   text(5,208,msg,ink,FONT_SMALL);
  }
  rect(0,footer,240,h,BLACK);
@@ -669,7 +736,7 @@ void lw_offworld_draw(void){
  text(8,25,world_page?"WORLD SETTINGS":backing_style?backing_names[backing_style]:lesson?"ALIEN MUSIC QUEST":names[preset],pink,FONT_SMALL);
  alien_draw(now);
  if(success_active(now)){
-  const char *msg="ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
+  const char *msg=success_boss?"BOSS ABDUCTED!":"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
  }
@@ -725,6 +792,11 @@ int lw_offworld_expect(const char *name,int *v){
  else if(!strcmp(name,"offworld_event_phase"))*v=(int)event_phase_mask;
  else if(!strcmp(name,"offworld_lesson"))*v=lesson;
  else if(!strcmp(name,"offworld_lesson_step"))*v=lesson_step;
+ else if(!strcmp(name,"offworld_boss"))*v=boss_stage;
+ else if(!strcmp(name,"offworld_boss_event"))*v=event_boss;
+ else if(!strcmp(name,"offworld_boss_done"))*v=(int)boss_done;
+ else if(!strcmp(name,"offworld_boss_count"))*v=(int)boss_count;
+ else if(!strcmp(name,"offworld_boss_success"))*v=success_active(millis())&&success_boss;
  else if(!strcmp(name,"offworld_lesson_done"))*v=(int)lesson_done;
  else if(!strcmp(name,"offworld_lesson_score"))*v=(int)lesson_score;
  else if(!strcmp(name,"offworld_lesson_wait"))*v=lesson_wait;
