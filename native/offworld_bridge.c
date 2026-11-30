@@ -325,6 +325,14 @@ static int bound(int x,int low,int high){return x<low?low:x>high?high:x;}
 static void set_mode(int v){uint32_t flags=plat_lock();mode=v;plat_unlock(flags);}
 static void sound(void){eng_sound(preset,macros,tone/64.0f,vib/127.0f,PRESS_FILTER,0.7f);}
 static void select_preset(int p){preset=(p%NPRESETS+NPRESETS)%NPRESETS;for(int i=0;i<4;i++)macros[i]=PRESETS[preset].m[i];sound();}
+static const char *const names[NPRESETS]={"ALIEN BRASS","STAR CALL","ORBIT PAD","COSMIC DAWN","GRAVITY BASS","VOID DRONE","ACID SIGNAL"};
+/* Every chapter capture awards a different existing alien synth patch.
+ * The reward lasts into the next chapter, unless the player changes it.
+ * No additional DSP voices, buffers, or persistent storage. */
+static int reward_preset(void){
+ static const uint8_t rewards[]={1,6,2,4,5};
+ return rewards[scene/3];
+}
 void lw_offworld_enter(void){
  if(mode==2)return;
  set_mode(1);init_error=0;
@@ -369,7 +377,10 @@ void lw_offworld_input(void){
  if(event_kind&&now-event_at>=EVENT_MS&&((event_phase_mask&15u)==15u||now-event_at>=EVENT_MS+1800u)){
   if(event_earned&&(event_phase_mask&15u)==15u){
    success_until=now+1600u;success_count++;success_boss=event_boss;
-   if(event_boss){boss_count++;if(!(boss_done&(1u<<scene))){boss_done|=1u<<scene;lesson_score+=20u*boss_lengths[scene];}}
+   if(event_boss){boss_count++;if(!(boss_done&(1u<<scene))){
+    boss_done|=1u<<scene;lesson_score+=20u*boss_lengths[scene];
+    select_preset(reward_preset());
+   }}
   }
   event_kind=0;event_earned=event_boss=0;
  }
@@ -897,7 +908,7 @@ void lw_offworld_draw(void){
   else text(8,65,"INITIALIZING",pink,FONT_SMALL);
   text(8,212,"PLAY RETRY / HOME EXIT",WHITE,FONT_SMALL);return;
  }
- static const char *const names[NPRESETS]={"ALIEN BRASS","STAR CALL","ORBIT PAD","COSMIC DAWN","GRAVITY BASS","VOID DRONE","ACID SIGNAL"};
+ /* Shared instrument names are also used by boss reward banners. */
  static const char *const labels[4]={"K1 SWELL","K2 DRIFT","K3 SPACE","K4 RAIN"};
  static const char *const world_labels[4]={"K1 AMBI","K2 EVENT","K3 LOGS","K4 WORLD"};
  uint32_t now=millis();
@@ -908,8 +919,15 @@ void lw_offworld_draw(void){
   char named[36];const char *msg="ABDUCTION SUCCESSFUL";
   if(success_boss){strcpy(named,boss_names[scene]);strcat(named," ABDUCTED!");msg=text_width(named,FONT_SMALL)<=226?named:"BOSS ABDUCTED!";}
   int w=text_width(msg,FONT_SMALL);
-  rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
-  text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
+  if(success_boss){
+   rect(4,80,232,52,RGB(10,45,30));frame(4,80,232,52,RGB(110,255,165));
+   text((240-w)/2,82,msg,RGB(140,255,180),FONT_SMALL);
+   const char *label="INSTRUMENT REWARD";text((240-text_width(label,FONT_SMALL))/2,98,label,WHITE,FONT_SMALL);
+   const char *reward=names[reward_preset()];text((240-text_width(reward,FONT_SMALL))/2,114,reward,RGB(255,210,110),FONT_SMALL);
+  }else{
+   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
+   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
+  }
  }
  text(8,140,worlds[scene],neon,FONT_SMALL);
  const char *status=auto_cut?"AUTO":"HOLD";
