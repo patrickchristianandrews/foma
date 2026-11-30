@@ -390,20 +390,12 @@ key 16 up
 wait 50
 expect offworld_lesson_step 1
 tapkey 9
-expect offworld_lesson_step 0
+expect offworld_lesson_step 1
 expect offworld_boss_event 0
-wait 50
-key 16 down
-wait 500
-key 16 up
 wait 50
 wait 2400
-expect offworld_lesson_step 0
+expect offworld_lesson_step 1
 expect offworld_boss_event 0
-key 16 down
-wait 650
-key 16 up
-wait 50
 key 14 down
 wait 650
 key 14 up
@@ -728,6 +720,13 @@ key 7 down
 wait 1000
 key 7 up
 wait 50
+expect offworld_lesson_step 1
+tapkey 9
+expect offworld_scene 8
+expect offworld_lesson_step 1
+expect offworld_boss_done 36
+wait 5000
+expect offworld_lesson_step 1
 key 10 down
 wait 1000
 key 10 up
@@ -1438,10 +1437,21 @@ expect offworld_rapper_portraits 18724
 expect offworld_rapper_labels 18724
 expect offworld_success_count 20
 expect offworld_glitch_worlds 32767
+expect offworld_concert 1
+expect offworld_scene 0
+wait 4200
+expect offworld_concert_dancers 31
+expect offworld_concert_moves 31
+expect offworld_lesson_wait 2
+tapkey 0
+expect offworld_scene 0
+expect offworld_boss_done 18724
+expect offworld_concert 1
 tap ENV
+expect offworld_concert 0
 expect offworld_lesson 0
 expect offworld_learn_on 0
-expect offworld_backing 1
+expect offworld_backing 3
 expect native_key_lights 0
 tap HOME
 expect offworld_active 0
@@ -1713,6 +1723,13 @@ key 7 down
 wait 1000
 key 7 up
 wait 50
+expect offworld_lesson_step 1
+tapkey 9
+expect offworld_scene 8
+expect offworld_lesson_step 1
+expect offworld_boss_done 36
+wait 5000
+expect offworld_lesson_step 1
 key 10 down
 wait 1000
 key 10 up
@@ -2006,7 +2023,18 @@ expect offworld_rapper_portraits 18724
 expect offworld_rapper_labels 18724
 expect offworld_lesson_done 0
 expect native_key_lights 0
+expect offworld_concert 1
+expect offworld_scene 0
+wait 4200
+expect offworld_concert_dancers 31
+expect offworld_concert_moves 31
+expect offworld_lesson_wait 2
+tapkey 0
+expect offworld_scene 0
+expect offworld_boss_done 18724
+expect offworld_concert 1
 tap EDIT
+expect offworld_concert 0
 expect offworld_boss_rush 0
 expect offworld_lesson 0
 tap HOME
