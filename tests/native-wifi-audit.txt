@@ -92,7 +92,34 @@ expect peak_db_min -45
 
 # Weather controls and named arrangement save.
 tap FX
-expect room_fx 1
+expect room_solo 1
+expect room_layer_mask 1
+tap PLAY
+wait 3000
+expect room_played_layers 1
+tap FX
+expect room_layer_mask 2
+wait 3000
+expect room_played_layers 2
+tap FX
+expect room_layer_mask 4
+tap FX
+expect room_layer_mask 8
+tap FX
+expect room_layer_mask 16
+tap FX
+expect room_layer_mask 32
+tap FX
+expect room_layer_mask 64
+tap FX
+expect room_layer_mask 128
+tap FX
+expect room_solo 0
+expect room_layer_mask 255
+tap PLAY
+turn K4 50
+expect room_fx 2
+expect room_fx_amount 100
 tap SEL
 expect room_layers 1
 tap ENV
