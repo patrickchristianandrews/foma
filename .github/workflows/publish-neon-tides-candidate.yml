@@ -13,8 +13,8 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      CANDIDATE_RUN: '46333805887'
-      CANDIDATE_SHA: 'bdbdac1e00a8786bb1c9924c7f0ec082e2947be2'
+      CANDIDATE_RUN: '46339423272'
+      CANDIDATE_SHA: 'fe72cf712e8eebb7260b8be54dc83f33ea746101'
     steps:
       - name: Require exact audited candidate and all checks
         run: |
@@ -56,7 +56,7 @@ jobs:
               print('Verified candidate:',sha)
           PY
           # Never replace the previously published Wi-Fi or standard assets.
-          mv Advanced-Liquid-Wave-Neon-Tides-test-installer.zip Advanced-Liquid-Wave-Neon-Tides-bdbdac1-test-installer.zip
-          mv liquid-wave-neon-tides-test.fwsc liquid-wave-neon-tides-bdbdac1-test.fwsc
-          mv neon-tides-test-release.json neon-tides-bdbdac1-test-release.json
-          gh release upload advanced-liquid-wave-wifi-experimental Advanced-Liquid-Wave-Neon-Tides-bdbdac1-test-installer.zip liquid-wave-neon-tides-bdbdac1-test.fwsc neon-tides-bdbdac1-test-release.json --repo "$GITHUB_REPOSITORY"
+          mv Advanced-Liquid-Wave-Neon-Tides-test-installer.zip Advanced-Liquid-Wave-Neon-Tides-fe72cf7-test-installer.zip
+          mv liquid-wave-neon-tides-test.fwsc liquid-wave-neon-tides-fe72cf7-test.fwsc
+          mv neon-tides-test-release.json neon-tides-fe72cf7-test-release.json
+          gh release upload advanced-liquid-wave-wifi-experimental Advanced-Liquid-Wave-Neon-Tides-fe72cf7-test-installer.zip liquid-wave-neon-tides-fe72cf7-test.fwsc neon-tides-fe72cf7-test-release.json --repo "$GITHUB_REPOSITORY"
