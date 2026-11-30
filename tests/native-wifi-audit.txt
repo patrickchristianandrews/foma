@@ -171,6 +171,13 @@ expect room_layers 0
 tap PLAY
 wait 5000
 expect room_kick_peak >3500
+turn K3 50
+expect room_storm_stage 5
+wait 7000
+expect room_storm_music_samples >0
+expect room_storm_music_peak >100
+expect room_storm_music_peak <1401
+turn K3 -50
 tap SAVE
 expect library_edit 1
 tap SAVE

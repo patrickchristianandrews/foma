@@ -75,7 +75,9 @@ static int room_layers,room_solo;
 #ifdef PLAT_HOST
 static unsigned room_played_layers;
 #endif
-static int room_tempo_offset,room_backing_level=100,room_weather_edit;
+static int room_tempo_offset,room_weather_edit;
+static volatile int room_backing_level=100;
+static volatile uint8_t room_music_on;
 static volatile uint8_t room_fx_amount=100;
 static uint32_t room_controls_until;
 static const char *const room_fx_names[]={"DRY","ECHO","SPACE","SHIMMER"};
@@ -160,7 +162,7 @@ static volatile uint8_t storm_crack_trigger;
 static uint32_t storm_next,storm_flash_until,storm_rumble_due;
 static volatile uint8_t storm_trigger;
 #ifdef PLAT_HOST
-static unsigned storm_count,storm_flash_count,storm_rumble_peak,storm_crack_peak,room_kick_peak,room_rain_peak;
+static unsigned storm_count,storm_flash_count,storm_rumble_peak,storm_crack_peak,room_kick_peak,room_rain_peak,room_storm_music_peak,room_storm_music_samples;
 #endif
 static int storm_stage(void){unsigned a=ambientLevel;return a==0?0:a<25?1:a<50?2:a<70?3:a<85?4:5;}
 static const char *const storm_names[]={"OFF","LIGHT RAIN","HEAVIER RAIN","RAIN + THUNDER","THUNDER + LIGHTNING","HEAVY STORM"};
@@ -305,6 +307,9 @@ void audio(int32_t *out,uint32_t frames){
  }
  for(uint32_t n=0;n<frames;n++){
  int32_t sum=0,left=0,right=0,drums=0;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ int32_t room_weather_bus=0;
+#endif
  for(int j=0;j<NV;j++){Voice *a=&v[j];int32_t env=a->env>>14;if(env<8)continue;
  a->ph+=a->inc;a->mp+=a->inc*a->ratio;
  int32_t dep=(a->idx*env)>>15;
@@ -390,7 +395,7 @@ void audio(int32_t *out,uint32_t frames){
       }
      }
     }else {storm_trigger=0;stormThunder=0;}
-    sum+=rain;
+    room_weather_bus=rain;
    }else
 #endif
    {
@@ -413,6 +418,11 @@ void audio(int32_t *out,uint32_t frames){
    animalRemaining--;
   }
  }
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ /* Music bus has priority in the Weather Room; storm does not feed the
+  * musical echo/reverb or compete for the instrument limiter headroom. */
+ if(room_audio){sum+=sum/2;left+=left/2;right+=right/2;}
+#endif
  int32_t dryL=output_limit(sum+left),dryR=output_limit(sum+right);
  if(filter){int shift=1+filter/16;filterL+=(dryL-filterL)>>shift;filterR+=(dryR-filterR)>>shift;dryL=filterL;dryR=filterR;}
  else {filterL=dryL;filterR=dryR;}
@@ -427,6 +437,27 @@ void audio(int32_t *out,uint32_t frames){
   dryL+=wetL;dryR+=wetR;
  }else if(echoL&&echoR){echoL[echoPos]=0;echoR[echoPos]=0;}
  echoPos=(echoPos+1)&4095u;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio){
+  /* At full mix use only one eighth of storm amplitude while backing
+   * plays (or one quarter during keyboard performance); retain texture,
+   * flash timing, and rumble frequency. With music off keep ambience. */
+  int musicLevel=room_music_on?room_backing_level:0;
+  if(!musicLevel&&(v[vb[7]].env>>14)>8)musicLevel=75;
+  int weatherGain=100-musicLevel*88/100;
+  int32_t ambience=room_weather_bus*weatherGain/100;
+  if(musicLevel){
+   int32_t cap=3600-musicLevel*22;
+   ambience=clamp(ambience,-cap,cap);
+#ifdef PLAT_HOST
+   unsigned peak=(unsigned)(ambience<0?-ambience:ambience);
+   if(peak>room_storm_music_peak)room_storm_music_peak=peak;
+   if(peak>0)room_storm_music_samples++;
+#endif
+  }
+  dryL+=ambience;dryR+=ambience;
+ }
+#endif
  int volume=masterLevel;
  out[n*2]+=loud_output(dryL,volume);
  out[n*2+1]+=loud_output(dryR,volume);
@@ -1658,6 +1689,8 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_lightning_peak"))*v=(int)storm_crack_peak;
  else if(!strcmp(name,"room_kick_peak"))*v=(int)room_kick_peak;
  else if(!strcmp(name,"room_rain_peak"))*v=(int)room_rain_peak;
+ else if(!strcmp(name,"room_storm_music_peak"))*v=(int)room_storm_music_peak;
+ else if(!strcmp(name,"room_storm_music_samples"))*v=(int)room_storm_music_samples;
  else if(!strcmp(name,"room_fx_amount"))*v=room_fx_amount;
  else if(!strcmp(name,"room_weather_edit"))*v=room_weather_edit;
  else return 0;
@@ -2043,6 +2076,7 @@ void loop(void){
    }
 #endif
    #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   room_music_on=weather.playing||playing;
    storm_update(now);
    #endif
    weather_transport(now);
@@ -2066,7 +2100,7 @@ void loop(void){
   if(weather.playing)releaseRequested=1;
   ambientLevel=animalLevel=animalTrigger=0;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- room_audio=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;
+ room_audio=0;room_music_on=0;storm_next=storm_flash_until=storm_rumble_due=0;storm_trigger=storm_crack_trigger=0;
 #endif
   weather.playing=0;
   weather.octHeld=0;
