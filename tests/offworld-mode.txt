@@ -247,6 +247,11 @@ expect offworld_active 1
 tap ENV
 expect offworld_lesson 1
 expect offworld_scene 0
+expect offworld_mission_intro 1
+expect native_key_lights 0
+wait 200
+tap PLAY
+expect offworld_mission_intro 0
 wait 300
 expect native_key_lights 128
 tapkey 0
@@ -1620,12 +1625,16 @@ expect offworld_active 1
 tap EDIT
 expect offworld_boss_rush 1
 expect offworld_scene 2
+expect offworld_mission_intro 1
 wait 100
 tap EDIT
 expect offworld_boss_rush 0
 expect offworld_lesson 0
 tap EDIT
 expect offworld_boss_rush 1
+expect offworld_mission_intro 1
+tap PLAY
+expect offworld_mission_intro 0
 wait 100
 expect offworld_scene 2
 expect offworld_boss 1
