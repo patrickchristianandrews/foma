@@ -103,6 +103,8 @@ turn K3 10
 expect room_storm_stage 5
 wait 7000
 expect room_storm_count >1
+expect room_rain_peak >100
+expect room_rain_peak <901
 turn K3 -50
 expect room_storm_stage 0
 expect room_air 0

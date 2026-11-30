@@ -38,7 +38,7 @@ static unsigned world_hash(unsigned n);
 static uint32_t cut_at,cut_due,cut_count,film_seed;
 static int world_page,world_level,logs_on,auto_cut,idle_events;
 #ifdef PLAT_HOST
-static unsigned rendered_worlds,rendered_events,completed_events,abducted_worlds;
+static unsigned rendered_worlds,rendered_events,completed_events,abducted_worlds,glitch_worlds;
 #endif
 static unsigned seen_worlds;
 extern void lw_neon_shift_row(int y,int x,int w,int d);
@@ -232,7 +232,7 @@ void lw_offworld_enter(void){
  backing_style=1;backing_running=0;backing_notes=backing_hits=0;backing_flash=0;backing_root=9;backing_minor=1;guide_errors=lesson_errors=0;
  uint32_t now=millis();backing_restart(now);cut_count=0;film_seed=world_hash(now+123u);seen_worlds=1u;cut_at=now-400u;cut_due=now+18000u+film_seed%17000u;
 #ifdef PLAT_HOST
- rendered_worlds=rendered_events=completed_events=abducted_worlds=0;
+ rendered_worlds=rendered_events=completed_events=abducted_worlds=glitch_worlds=0;
 #endif
  eng_world(0,world_level/100.0f);event_reset(now);
  set_mode(2);
@@ -507,19 +507,32 @@ static void alien_draw(uint32_t now){
  encounter_draw(now,ship,sy,ink);
  for(int i=0;i<macros[3]/8;i++){unsigned q=world_hash((unsigned)i+scene*91u);
   int x=7+(int)((q+(now/35u)*2u)%222u),y=50+(int)(((q>>8)+now/13u)%38u);line(x,y,x-2,y+4,RGB(86,120,155));}
- /* Original-style tape tearing during cuts, using the existing framebuffer. */
+ /* Every world switch (manual, auto and quest) uses a visible signal
+  * disruption followed by a progressively resolving incoming landscape.
+  * Only the scene window is affected; no extra framebuffer or strobe. */
  uint32_t since=now-cut_at;
- if(!event_kind&&cut_count&&since<360u){
-  for(int i=0;i<5;i++){unsigned h=world_hash(film_seed+since/40u*37u+(unsigned)i);int y=46+(int)(h%78u),d=(int)((h>>8)%29u)-14;
-   for(int j=0;j<5;j++)lw_neon_shift_row(y+j,4,232,d);
+ if(cut_count&&since<1000u){
+  int strength=since<250u?35:since<550u?23:since<800u?12:5;
+  for(int i=0;i<9;i++){
+   unsigned h=world_hash(film_seed+since/70u*37u+(unsigned)i*83u);
+   int y=46+(int)(h%80u),d=(int)((h>>8)%(unsigned)(2*strength+1))-strength;
+   for(int j=0;j<8&&y+j<137;j++)lw_neon_shift_row(y+j,4,232,d);
   }
-  rect(4,48+(int)(film_seed%76u),232,1,RGB(255,70,180));rect(4,48+(int)((film_seed>>9)%76u),232,1,ink);
+  for(int i=0;i<7;i++){
+   unsigned h=world_hash(film_seed+since/90u*17u+i*97u);
+   int x=4+(int)(h%180u),y=47+(int)((h>>8)%88u),w=bound(8+(int)((h>>16)%52u),1,236-x);
+   rect(x,y,w,1+(since<550u),i%2?RGB(125,49,105):RGB(45,105,125));
+  }
+  if(since<550u){rect(4,84,232,18,RGB(14,19,33));text(14,85,"SIGNAL SHIFT",ink,FONT_SMALL);}
+#ifdef PLAT_HOST
+  glitch_worlds|=1u<<scene;
+#endif
  }
- if(!event_kind&&since<3000u){char tag[24];unsigned n=since/80u,k=0;while(k<n&&k<sizeof(tag)-1&&worlds[scene][k]){tag[k]=worlds[scene][k];k++;}tag[k]=0;
+ if(!event_kind&&since<4000u&&(!cut_count||since>=1000u)){char tag[24];unsigned n=(cut_count?since-1000u:since)/80u,k=0;while(k<n&&k<sizeof(tag)-1&&worlds[scene][k]){tag[k]=worlds[scene][k];k++;}tag[k]=0;
   rect(6,48,140,13,BLACK);text(9,48,tag,ink,FONT_SMALL);}
- if(!event_kind&&logs_on&&since>=3000u&&since<6500u){
+ if(!event_kind&&logs_on&&since>=4000u&&since<7500u){
   static const char *const log[NWORLD]={"CITY SIGNAL LOCKED","LIFEFORM DETECTED","ORBITAL LINK ONLINE","CRYSTAL RESONANCE","THERMAL ANOMALY","SIGNAL ACQUIRED","PORTAL ACTIVITY","ICE FIELD AHEAD"};
-  char msg[24];unsigned n=(since-3000u)/65u,k=0;while(k<n&&k<sizeof(msg)-1&&log[scene][k]){msg[k]=log[scene][k];k++;}msg[k]=0;
+  char msg[24];unsigned n=(since-4000u)/65u,k=0;while(k<n&&k<sizeof(msg)-1&&log[scene][k]){msg[k]=log[scene][k];k++;}msg[k]=0;
   rect(6,48,165,13,BLACK);text(9,48,msg,ink,FONT_SMALL);
  }
 
@@ -700,6 +713,7 @@ int lw_offworld_expect(const char *name,int *v){
  else if(!strcmp(name,"offworld_guide_done"))*v=guide_done;
  else if(!strcmp(name,"offworld_success"))*v=success_active(millis());
  else if(!strcmp(name,"offworld_success_count"))*v=(int)success_count;
+ else if(!strcmp(name,"offworld_glitch_worlds"))*v=(int)glitch_worlds;
  else return 0;return 1;
 }
 #endif

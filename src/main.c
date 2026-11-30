@@ -155,7 +155,7 @@ static volatile uint8_t storm_crack_trigger;
 static uint32_t storm_next,storm_flash_until,storm_rumble_due;
 static volatile uint8_t storm_trigger;
 #ifdef PLAT_HOST
-static unsigned storm_count,storm_flash_count,storm_rumble_peak,storm_crack_peak,room_kick_peak;
+static unsigned storm_count,storm_flash_count,storm_rumble_peak,storm_crack_peak,room_kick_peak,room_rain_peak;
 #endif
 static int storm_stage(void){unsigned a=ambientLevel;return a==0?0:a<25?1:a<50?2:a<70?3:a<85?4:5;}
 static const char *const storm_names[]={"OFF","LIGHT RAIN","HEAVIER RAIN","RAIN + THUNDER","THUNDER + LIGHTNING","HEAVY STORM"};
@@ -346,8 +346,18 @@ void audio(int32_t *out,uint32_t frames){
      * thunder without extra samples, voices or allocations. */
     int a=ambientLevel;
     stormLow+=(white-stormLow)/16;
-    int32_t rain=(white-stormLow)*(a+8)/420;
-    if(a>=25)rain+=stormLow*(a-20)/100;
+    /* F3 changes texture/density much more than loudness. Light rain
+     * has separated drops; heavy rain fills the gaps with a softer bed.
+     * Cap continuous rainfall separately from thunder and lightning. */
+    int32_t rain=(white-stormLow)*(12+a/4)/1024;
+    unsigned gate=(ambientRng>>8)&255u;
+    if(gate>(unsigned)(45+a*2))rain/=4;
+    if(a>=25)rain+=stormLow*(a-20)/480;
+    rain=clamp(rain,-900,900);
+    if(room_backing_level>0)rain=rain*3/4;
+#ifdef PLAT_HOST
+    unsigned rainPeak=(unsigned)(rain<0?-rain:rain);if(rainPeak>room_rain_peak)room_rain_peak=rainPeak;
+#endif
     if(a>=50){
      if(storm_trigger){storm_trigger=0;stormThunder=96000;stormPhase=0;}
      if(stormThunder>0){
@@ -1603,6 +1613,7 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_thunder_peak"))*v=(int)storm_rumble_peak;
  else if(!strcmp(name,"room_lightning_peak"))*v=(int)storm_crack_peak;
  else if(!strcmp(name,"room_kick_peak"))*v=(int)room_kick_peak;
+ else if(!strcmp(name,"room_rain_peak"))*v=(int)room_rain_peak;
  else if(!strcmp(name,"room_fx_amount"))*v=room_fx_amount;
  else if(!strcmp(name,"room_weather_edit"))*v=room_weather_edit;
  else return 0;

@@ -110,6 +110,8 @@ expect offworld_abductions 255
 tap SEL
 expect offworld_scene 0
 expect offworld_cuts 8
+wait 150
+expect offworld_glitch_worlds 255
 turn K2 -1
 expect offworld_idle_events 0
 turn K4 1
@@ -160,6 +162,7 @@ expect offworld_active 1
 expect offworld_auto 1
 wait 42000
 expect offworld_cuts >0
+expect offworld_glitch_worlds >0
 tap HOME
 expect offworld_active 0
 
@@ -351,6 +354,7 @@ expect offworld_lesson_wait 2
 expect native_key_lights 0
 expect offworld_lesson_score 450
 expect offworld_success_count 8
+expect offworld_glitch_worlds 255
 tap ENV
 expect offworld_lesson 0
 expect offworld_learn_on 0
