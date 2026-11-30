@@ -150,6 +150,7 @@ static int32_t ambientLow, thunderEnv;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 static int32_t stormLow,stormThunder,stormCrack,stormRumbleLow;
 static uint32_t stormPhase;
+static uint8_t roomKickTail=13;
 static volatile uint8_t storm_crack_trigger;
 static uint32_t storm_next,storm_flash_until,storm_rumble_due;
 static volatile uint8_t storm_trigger;
@@ -287,12 +288,16 @@ void audio(int32_t *out,uint32_t frames){
  if(e.drum==128){if(e.voice<NV&&v[e.voice].sh>10)v[e.voice].sh=10;continue;}
  if(e.drum){drumTail=e.sh;drumPan=e.pan;if(e.drum&1){ke=e.amp;ki=e.inc;kbase=e.inc/7;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- if(room_audio){ke=e.amp+e.amp/2;kp=0;ki=note_inc(48);kbase=note_inc(38);drumTail=13;}
+ if(room_audio){ke=e.amp+e.amp/2;kp=0;ki=note_inc(48);kbase=note_inc(38);roomKickTail=13;}
 #endif
  }if(e.drum&2)se=e.amp*3/4+e.idx*30;if(e.drum&12)he=e.amp/2+e.idx*20;}
  else {Voice *a=&v[e.voice];a->inc=e.inc;a->env=e.amp<<14;a->idx=e.idx;a->sh=e.sh;a->ratio=e.ratio;a->pan=e.pan;a->age=0;int ch=1;for(int j=1;j<NC;j++)if(e.voice>=vb[j]&&e.voice<vb[j]+vn[j]){ch=j;break;}a->attack=(uint32_t)attackMs[ch]*44u;}}
  /* Stop releases active voices smoothly on the audio thread. */
- if(releaseRequested){releaseRequested=0;for(int j=0;j<NV;j++)if(v[j].sh>10)v[j].sh=10;if(drumTail>10)drumTail=10;}
+ if(releaseRequested){releaseRequested=0;for(int j=0;j<NV;j++)if(v[j].sh>10)v[j].sh=10;if(drumTail>10)drumTail=10;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ roomKickTail=10;
+#endif
+ }
  for(uint32_t n=0;n<frames;n++){
  int32_t sum=0,left=0,right=0,drums=0;
  for(int j=0;j<NV;j++){Voice *a=&v[j];int32_t env=a->env>>14;if(env<8)continue;
@@ -312,7 +317,12 @@ void audio(int32_t *out,uint32_t frames){
 #endif
  }
 #endif
- drums+=kick;ke-= (ke>>drumTail) ? (ke>>drumTail) : 1;}
+ drums+=kick;
+ unsigned tailShift=drumTail;
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if(room_audio)tailShift=roomKickTail;
+#endif
+ ke-= (ke>>tailShift) ? (ke>>tailShift) : 1;}
  if(se>32){drums+=(nz*se)>>17;se-= (se>>(drumTail-1)) ? (se>>(drumTail-1)) : 1;}
  if(he>32){drums+=((nz-prevNoise)*he)>>18;he-= (he>>(drumTail-1)) ? (he>>(drumTail-1)) : 1;}prevNoise=nz;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
