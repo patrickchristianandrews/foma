@@ -72,6 +72,8 @@ static int fxParameter;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 static volatile uint8_t room_audio,room_fx,room_env=1,room_lfo;
 static int room_layers;
+static int room_tempo_offset,room_backing_level=100,room_weather_edit;
+static volatile uint8_t room_fx_amount=100;
 static uint32_t room_controls_until;
 static const char *const room_fx_names[]={"DRY","ECHO","SPACE","SHIMMER"};
 static const char *const room_env_names[]={"SHORT","NATURAL","LONG","FLOAT"};
@@ -267,7 +269,7 @@ static void mix_sample(int32_t sample,int pan,int32_t *mono,int32_t *left,int32_
 void audio(int32_t *out,uint32_t frames){
  int delay=fxDelay,reverb=fxReverb,chorus=fxChorus,filter=fxFilter;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- if(room_audio){static const uint8_t settings[4][4]={{0,0,0,0},{48,8,0,0},{24,55,12,8},{12,28,54,0}};unsigned mode=room_fx%4;delay=settings[mode][0];reverb=settings[mode][1];chorus=settings[mode][2];filter=settings[mode][3];}
+ if(room_audio){static const uint8_t settings[4][4]={{0,0,0,0},{48,8,0,0},{24,55,12,8},{12,28,54,0}};unsigned mode=room_fx%4;delay=settings[mode][0];reverb=settings[mode][1];chorus=settings[mode][2];filter=settings[mode][3];delay=delay*room_fx_amount/100;reverb=reverb*room_fx_amount/100;chorus=chorus*room_fx_amount/100;filter=filter*room_fx_amount/100;}
 #endif
  while(tail!=head){Event e=queue[tail];tail=(tail+1)&63;
  if(e.drum==128){if(e.voice<NV&&v[e.voice].sh>10)v[e.voice].sh=10;continue;}
@@ -522,14 +524,17 @@ static void weather_generate(uint32_t now){
  * All 27 physical keys play chromatically through Tidbit's existing FM voice. */
 static int room_patch=9;
 static uint32_t room_key_until;
-static void room_tidbit_note(int midi_note){
+static void room_tidbit_note_gain(int midi_note,int gain){
  const Instrument *patch=&instruments[room_patch];
  int depth=clamp(patch->depth+(room_lfo?(sine(millis()*(uint32_t)(room_lfo+1)*429497u)*(int)room_lfo*12)/32768:0),0,120);
  Event e={vb[7],(uint8_t)clamp(patch->tail+(int)room_env-1,9,17),0,patch->ratio,
-  note_inc(clamp(midi_note+patch->shift,0,127)),patch->level*160,depth,0};
+  note_inc(clamp(midi_note+patch->shift,0,127)),patch->level*160*gain/100,depth,0};
+ if(!gain)return;
  active[7]=millis()+240u;
  enqueue(e);
 }
+static void room_tidbit_note(int midi_note){room_tidbit_note_gain(midi_note,100);}
+static int room_bpm(void){return clamp(weather.music.bpm+room_tempo_offset,40,180);}
 static int room_tidbit_active(uint32_t now){
  return keys()!=0||(int32_t)(room_key_until-now)>0||
  ((int32_t)(active[7]-now)>0&&!(p.mute&(1u<<7)));
@@ -552,20 +557,38 @@ static void weather_transport(uint32_t now){
 #endif
   if(!ch){
    note&=weather.music.drum_mask;
-   if(note)sound_at_root(ch,note,root,part,weather.music.style,100);
+   if(note)sound_at_root(ch,note,root,part,weather.music.style,
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_backing_level
+#else
+ 100
+#endif
+ );
   }else if(note!=EMPTY){
    int gain=ch==3?weather.music.lead_level:ch==4?weather.music.pad_level:100;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
    if(ch==7){
     if(!keys()&&(int32_t)(now-room_key_until)>=0)
-     room_tidbit_note(60+root+degree(note+chord,weather.music.style));
+     room_tidbit_note_gain(60+root+degree(note+chord,weather.music.style),room_backing_level);
    }else
 #endif
-   sound_at_root(ch,note+chord,root,part,weather.music.style,gain);
+   sound_at_root(ch,note+chord,root,part,weather.music.style,
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ gain*room_backing_level/100
+#else
+ gain
+#endif
+ );
   }
  }
  weather.step=(weather.step+1)%512;
- weather.nextStep=now+15000u/weather.music.bpm;
+ weather.nextStep=now+15000u/
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_bpm()
+#else
+ weather.music.bpm
+#endif
+ ;
 }
 
 /* Preserve the original portrait; animate only the muzzle on note attacks.
@@ -751,18 +774,30 @@ static void weather_hud(uint32_t now){
   clock[n++]=(char)('0'+minute%60u/10u);clock[n++]=(char)('0'+minute%10u);
   clock[n++]=' ';clock[n++]=minute<720u?'A':'P';clock[n++]='M';clock[n]=0;
   text(8,222,weather_clock_second<0?"EST TIME":"LOCAL TIME",peach,FONT_SMALL);text(110,222,clock,WHITE,FONT_SMALL);
- }else text(8,222,"K1 SKY K2 HR K3 F K4 WIND",peach,FONT_SMALL);
+ }else text(8,222,
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_weather_edit?"K1 SKY K2 HR K3 F K4 WIND":"GLO: WEATHER EDIT",
+#else
+ "K1 SKY K2 HR K3 F K4 WIND",
+#endif
+ peach,FONT_SMALL);
  if(ambientLevel)text(8,35,"AMB",purple,FONT_SMALL);
  if(animalLevel)text(34,35,"CALL",purple,FONT_SMALL);
  if(weather.playing)rect(196,8,7,7,purple);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  if((int32_t)(room_controls_until-now)>0){
   rect(5,151,230,49,RGB(49,30,49));
-  text(8,151,"FX",peach,FONT_SMALL);text(35,151,room_fx_names[room_fx],WHITE,FONT_SMALL);
-  text(124,151,"SEL",peach,FONT_SMALL);text(158,151,room_layer_names[room_layers],WHITE,FONT_SMALL);
-  text(8,168,"ENV",peach,FONT_SMALL);text(42,168,room_env_names[room_env],WHITE,FONT_SMALL);
-  text(124,168,"LFO",peach,FONT_SMALL);text(158,168,room_lfo_names[room_lfo],WHITE,FONT_SMALL);
-  text(8,184,"SAVE SONG / ARP AIR / REC CALL",purple,FONT_SMALL);
+  if(room_weather_edit&&!live){
+   text(8,151,"WEATHER EDIT",peach,FONT_SMALL);
+   text(8,168,"K1 SKY / K2 HOUR",WHITE,FONT_SMALL);
+   text(8,184,"K3 TEMP / K4 WIND",WHITE,FONT_SMALL);
+  }else{
+   text(8,151,"F1 BPM",peach,FONT_SMALL);format_int(value,room_bpm());text(73,151,value,WHITE,FONT_SMALL);
+   text(124,151,"F2 MIX",peach,FONT_SMALL);format_int(value,room_backing_level);text(190,151,value,WHITE,FONT_SMALL);
+   text(8,168,"F3 AIR",peach,FONT_SMALL);format_int(value,ambientLevel);text(73,168,value,WHITE,FONT_SMALL);
+   text(124,168,"F4 FX",peach,FONT_SMALL);format_int(value,room_fx?room_fx_amount:0);text(190,168,value,WHITE,FONT_SMALL);
+   text(8,184,"GLO: WEATHER / FX: TYPE",purple,FONT_SMALL);
+  }
  }
 #endif
  battery_hud();
@@ -1440,6 +1475,11 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_layers"))*v=room_layers;
  else if(!strcmp(name,"room_env"))*v=room_env;
  else if(!strcmp(name,"room_lfo"))*v=room_lfo;
+ else if(!strcmp(name,"room_tempo_offset"))*v=room_tempo_offset;
+ else if(!strcmp(name,"room_backing_level"))*v=room_backing_level;
+ else if(!strcmp(name,"room_air"))*v=ambientLevel;
+ else if(!strcmp(name,"room_fx_amount"))*v=room_fx_amount;
+ else if(!strcmp(name,"room_weather_edit"))*v=room_weather_edit;
  else return 0;
  return 1;
 }
@@ -1531,7 +1571,7 @@ static void library_capture(LibrarySlot *s){
   memcpy(mix->song.session.project.pat[0],lb_notes,sizeof lb_notes);
  }else if(library_source==WEATHER){
   s->kind=LIB_WEATHER;s->shift=weather.music.transpose;s->roomPatch=room_patch;
-  mix->song.session.project.style=weather.music.style;mix->song.session.project.bpm=weather.music.bpm;
+  mix->song.session.project.style=weather.music.style;mix->song.session.project.bpm=room_bpm();
   memcpy(mix->song.session.project.pat,weather.pattern,sizeof weather.pattern);mix->song.harmony=weather.harmony;
   mix->song.session.presets[7]=room_patch;
   mix->song.session.project.mute|=(uint8_t)~room_layer_masks[room_layers];
@@ -1766,18 +1806,29 @@ void loop(void){
     lastHud=now-1000u;
    }
    int wd=encoder(ENC_SELECT);if(wd)weather_select(wrap((weather.place<0?0:weather.place)+wd,liquid_place_count));
+   #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   if(!room_weather_edit||weather_fresh(now)){
+    wd=encoder(ENC_KNOB1);if(wd){room_tempo_offset=clamp(room_tempo_offset+wd,-60,60);room_controls_until=now+5500u;}
+    wd=encoder(ENC_KNOB2);if(wd){room_backing_level=clamp(room_backing_level+wd*2,0,100);room_controls_until=now+5500u;}
+    wd=encoder(ENC_KNOB3);if(wd){ambientLevel=clamp(ambientLevel+wd*2,0,100);unsigned code=weather_fresh(now)?weather.reading.code:offlineCodes[offlineScene];ambientMode=code>=95?3:code>=51&&code<=82?1:2;room_controls_until=now+5500u;}
+    wd=encoder(ENC_KNOB4);if(wd){if(!room_fx&&wd>0){room_fx=2;room_fx_amount=0;}room_fx_amount=clamp(room_fx_amount+wd*2,0,100);room_controls_until=now+5500u;}
+   }else {
+   #endif
    wd=encoder(ENC_KNOB1);if(wd&&!weather_fresh(now)){offlineScene=wrap((int)offlineScene+wd,COUNT(offlineCodes));weather.available=0;weather.step=0;}
    wd=encoder(ENC_KNOB2);if(wd&&!weather_fresh(now)){offlineHour=wrap(offlineHour+wd,24);offlineClock=now;weather.available=0;weather.step=0;}
    wd=encoder(ENC_KNOB3);if(wd&&!weather_fresh(now)){offlineTemp=clamp(offlineTemp+wd,-30,45);weather.available=0;weather.step=0;}
    wd=encoder(ENC_KNOB4);if(wd&&!weather_fresh(now)){offlineWind=clamp(offlineWind+wd,0,100);weather.available=0;weather.step=0;}
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+   }
+#endif
    /* Dedicated weather controls: FX cycles texture, ENV toggles ambience,
       LFO toggles dog/wildlife level, SEL auditions the selected call. */
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
-   if(button_pressed(BTN_FX)){room_fx=(room_fx+1)%4;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_FX)){room_fx=(room_fx+1)%4;if(room_fx&&!room_fx_amount)room_fx_amount=100;room_controls_until=now+5500u;}
    if(button_pressed(BTN_SEL)){room_layers=(room_layers+1)%4;room_controls_until=now+5500u;}
    if(button_pressed(BTN_ENV)){room_env=(room_env+1)%4;room_controls_until=now+5500u;}
    if(button_pressed(BTN_LFO)){room_lfo=(room_lfo+1)%4;room_controls_until=now+5500u;}
-   if(button_pressed(BTN_GLO))room_controls_until=now+5500u;
+   if(button_pressed(BTN_GLO)){room_weather_edit=!weather_fresh(now)&&!room_weather_edit;room_controls_until=now+5500u;}
    if(button_pressed(BTN_ARP)){ambientLevel=ambientLevel?0:35;ambientMode=(ambientMode+1)%4;room_controls_until=now+5500u;}
    if(button_pressed(BTN_REC)){animalLevel=45;animalTrigger=1;}
 #else
@@ -1846,7 +1897,8 @@ void loop(void){
   if(page==HOME&&!skippedBoot){
    page=WEATHER;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
- room_audio=1;room_controls_until=now+5500u;
+ room_audio=1;room_weather_edit=0;room_controls_until=now+5500u;
+ if(!weather.seed)weather_generate(now);
 #endif
    weather_hud(now);
    lastHud=now;

@@ -79,6 +79,21 @@ tap ENV
 expect room_env 2
 tap LFO
 expect room_lfo 1
+turn K1 5
+expect room_tempo_offset 5
+turn K2 -10
+expect room_backing_level 80
+turn K3 10
+expect room_air 20
+turn K4 -10
+expect room_fx_amount 80
+turn K2 -40
+expect room_backing_level 0
+peakreset
+tapkey w0
+expect peak_db_min -45
+turn K2 50
+expect room_backing_level 100
 tap PLAY
 wait 500
 tap SAVE
