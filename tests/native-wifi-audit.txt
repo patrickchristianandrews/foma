@@ -51,8 +51,15 @@ tap EDIT
 expect loop_steps 0
 tap REC
 expect loop_steps 8
+turn ALGO 2
+expect loop_patch 2
+expect song_drum_patch 0
 turn SELECT 1
 expect loop_track 1
+expect loop_patch 0
+turn ALGO 3
+expect loop_patch 3
+expect loop_drum_patch 2
 expect loop_steps 0
 tap ARP
 expect loop_steps 4
@@ -160,3 +167,7 @@ turn SELECT 1
 tap EDIT
 expect loop_page 1
 expect loop_length 16
+expect loop_drum_patch 2
+expect loop_bass_patch 3
+turn SELECT 1
+expect loop_patch 3

@@ -1463,7 +1463,7 @@ static void sound_menu_hud(void){
 #endif
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 /* An independent, single repeating pattern. Never writes p.pat or songHarmony. */
-static uint8_t lb_notes[NC][16],lb_undo[16];
+static uint8_t lb_notes[NC][16],lb_undo[16],lb_presets[NC];
 static int lb_ready,lb_track,lb_cursor,lb_note,lb_length=16,lb_bpm=110;
 static int lb_playing,lb_step,lb_last=-1,lb_undo_track=-1,lb_variation;
 static uint32_t lb_due,lb_rem;
@@ -1489,12 +1489,31 @@ static void lb_fill(void){
 }
 static void lb_init(void){
  if(lb_ready)return;
- lb_ready=1;
+ lb_ready=1;memcpy(lb_presets,preset,sizeof lb_presets);
  for(int c=0;c<NC;c++)for(int i=0;i<16;i++)lb_notes[c][i]=c?EMPTY:0;
  lb_fill();lb_undo_track=-1;
 }
 static void lb_stop(void){lb_playing=0;lb_last=-1;releaseRequested=1;}
-static void lb_preview(int ch,int note){sound_at_root(ch,note,0,0,0,100);}
+/* Loop instruments are separate from Home/song presets. Every playback
+ * event uses its own track's selected patch, including drum kits. */
+static const Instrument *lb_patch(int ch){return ch?&instruments[lb_presets[ch]]:&kits[lb_presets[ch]];}
+static void lb_preview(int ch,int note){
+ const Instrument *patch=lb_patch(ch);
+ const SectionSound *fx=&sectionMix[0][ch];
+ int volume=clamp(patch->level+fx->level,0,100);
+ if(!volume)return;
+ int decay=clamp(patch->tail+fx->decay,ch?9:5,ch?17:14);
+ int shift=patch->shift+transpose+octave*12+fx->pitch;
+ int depth=clamp(patch->depth+fx->depth,0,120);
+ int8_t pan=(int8_t)(fx->pan*127/100);
+ active[ch]=millis()+180;
+ if(!ch){Event e={0,(uint8_t)decay,(uint8_t)note,0,note_inc(clamp(68+shift,0,127)),volume*240,depth,pan};enqueue(e);return;}
+ for(int j=0;j<vn[ch];j++){
+  Event e={(uint8_t)(vb[ch]+j),(uint8_t)decay,0,(uint8_t)clamp(patch->ratio+fx->ratio,1,8),
+   note_inc(clamp(60+shift+degree(note+j*2,0),0,127)),((ch==2||ch==4)?70:160)*volume,depth,pan};
+  enqueue(e);
+ }
+}
 static void lb_toggle(int i){
  if(i<0||i>=lb_length)return;
  lb_snapshot();lb_cursor=i;
@@ -1513,6 +1532,7 @@ static void lb_service(uint32_t now){
 static void lb_input(uint32_t now){
  int d=encoder(ENC_SELECT);
  if(d){lb_track=wrap(lb_track+d,NC);lb_note=0;}
+ d=encoder(ENC_ALGORITHM);if(d){lb_presets[lb_track]=(uint8_t)wrap(lb_presets[lb_track]+d,lb_track?COUNT(instruments):COUNT(kits));if(!lb_playing)lb_preview(lb_track,lb_track?lb_note:1<<lb_note);}
  d=encoder(ENC_KNOB1);if(d){lb_bpm=clamp(lb_bpm+d,60,180);lb_rem=0;}
  d=encoder(ENC_KNOB2);if(d)lb_cursor=wrap(lb_cursor+d,lb_length);
  d=encoder(ENC_KNOB3);if(d){
@@ -1543,7 +1563,7 @@ static void lb_hud(void){
  text(8,22,lb_tracks[lb_track],colors[lb_track],FONT_SMALL);
  text(88,22,lb_playing?"PLAYING":"READY",cyan,FONT_SMALL);
  format_int(b,lb_bpm);text(178,22,b,WHITE,FONT_SMALL);
- text(8,40,"SELECT TRACK / K1 BPM",WHITE,FONT_SMALL);
+ text(8,40,"ALGO",purple,FONT_SMALL);text(62,40,lb_patch(lb_track)->name,WHITE,FONT_SMALL);
  static const char *const drum[]={"KICK","SNARE","HAT","OPEN HAT"};
  text(8,57,"K3 NOTE",purple,FONT_SMALL);
  if(!lb_track)text(80,57,drum[lb_note],WHITE,FONT_SMALL);
@@ -1557,8 +1577,8 @@ static void lb_hud(void){
   if(lb_playing&&i==lb_last)frame(x+2,y+2,47,15,cyan);
   format_int(b,i+1);text(x+4,y+1,b,lb_on(lb_track,i)&&i<lb_length?BLACK:WHITE,FONT_SMALL);
  }
- text(8,169,"KEYS 1-16 / SEL TOGGLE",WHITE,FONT_SMALL);
- text(8,187,"K2 STEP / ARP AUTO FILL",purple,FONT_SMALL);
+ text(8,169,"SELECT TRACK / K1 BPM",WHITE,FONT_SMALL);
+ text(8,187,"KEYS STEP / ARP FILL",purple,FONT_SMALL);
  text(8,205,"EDIT CLEAR / REC UNDO",WHITE,FONT_SMALL);
  text(8,222,"PLAY / SAVE LOOP / HOME",cyan,FONT_SMALL);
 }
@@ -1587,6 +1607,10 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"loop_page"))*v=page==LOOP_BUILDER;
  else if(!strcmp(name,"loop_playing"))*v=lb_playing;
  else if(!strcmp(name,"loop_track"))*v=lb_track;
+ else if(!strcmp(name,"loop_patch"))*v=lb_presets[lb_track];
+ else if(!strcmp(name,"loop_drum_patch"))*v=lb_presets[0];
+ else if(!strcmp(name,"loop_bass_patch"))*v=lb_presets[1];
+ else if(!strcmp(name,"song_drum_patch"))*v=preset[0];
  else if(!strcmp(name,"loop_length"))*v=lb_length;
  else if(!strcmp(name,"loop_steps")){*v=0;for(int i=0;i<lb_length;i++)*v+=lb_on(lb_track,i);}
  else if(!strcmp(name,"stage_leap"))*v=stageLeap[p.sel]&&millis()-stageLeap[p.sel]<720u;
@@ -1707,6 +1731,7 @@ static void library_capture(LibrarySlot *s){
  if(library_source==LOOP_BUILDER){
   s->kind=LIB_LOOP;s->length=lb_length;mix->song.session.project.bpm=lb_bpm;
   memcpy(mix->song.session.project.pat[0],lb_notes,sizeof lb_notes);
+  memcpy(mix->song.session.presets,lb_presets,sizeof lb_presets);
  }else if(library_source==WEATHER){
   s->kind=LIB_WEATHER;s->shift=weather.music.transpose;s->roomPatch=room_patch;
   mix->song.session.project.style=weather.music.style;mix->song.session.project.bpm=room_bpm();
@@ -1725,7 +1750,7 @@ static int library_load_slot(int slot,int play,uint32_t now){
   if(s->length!=4&&s->length!=8&&s->length!=16){free(lib);return 0;}
   lb_stop();lb_ready=1;lb_length=s->length;lb_bpm=clamp(s->mix.song.session.project.bpm,60,180);
   memcpy(lb_notes,s->mix.song.session.project.pat[0],sizeof lb_notes);
-  for(int ch=0;ch<NC;ch++)chooseInstrument(ch,s->mix.song.session.presets[ch]);
+  for(int ch=0;ch<NC;ch++)lb_presets[ch]=(uint8_t)wrap(s->mix.song.session.presets[ch],ch?COUNT(instruments):COUNT(kits));
   memcpy(sectionMix,s->mix.sound,sizeof sectionMix);
   lb_cursor=lb_step=lb_track=lb_note=0;lb_undo_track=-1;page=LOOP_BUILDER;
   if(play){lb_playing=1;lb_due=now;lb_rem=0;}
