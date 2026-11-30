@@ -745,13 +745,24 @@ wait 1000
 key 14 up
 wait 50
 key 7 down
-wait 320
+wait 100
+key 7 up
+wait 50
+expect offworld_lesson_chord_pos 1
+wait 15000
+key 9 down
+wait 100
+key 9 up
+wait 50
+expect offworld_lesson_chord_pos 1
 key 10 down
-wait 320
+wait 100
+key 10 up
+wait 50
+expect offworld_lesson_chord_pos 2
+wait 10000
 key 14 down
 wait 1300
-key 7 up
-key 10 up
 key 14 up
 wait 50
 key 17 down
@@ -787,13 +798,24 @@ key 18 up
 key 9 up
 wait 50
 key 7 down
-wait 320
+wait 100
+key 7 up
+wait 50
+expect offworld_lesson_chord_pos 1
+wait 15000
+key 9 down
+wait 100
+key 9 up
+wait 50
+expect offworld_lesson_chord_pos 1
 key 10 down
-wait 320
+wait 100
+key 10 up
+wait 50
+expect offworld_lesson_chord_pos 2
+wait 10000
 key 14 down
 wait 1300
-key 7 up
-key 10 up
 key 14 up
 wait 50
 expect offworld_lesson_step 11
@@ -1752,13 +1774,24 @@ wait 1000
 key 14 up
 wait 50
 key 7 down
-wait 320
+wait 100
+key 7 up
+wait 50
+expect offworld_lesson_chord_pos 1
+wait 15000
+key 9 down
+wait 100
+key 9 up
+wait 50
+expect offworld_lesson_chord_pos 1
 key 10 down
-wait 320
+wait 100
+key 10 up
+wait 50
+expect offworld_lesson_chord_pos 2
+wait 10000
 key 14 down
 wait 1300
-key 7 up
-key 10 up
 key 14 up
 wait 50
 key 17 down
@@ -1794,13 +1827,24 @@ key 18 up
 key 9 up
 wait 50
 key 7 down
-wait 320
+wait 100
+key 7 up
+wait 50
+expect offworld_lesson_chord_pos 1
+wait 15000
+key 9 down
+wait 100
+key 9 up
+wait 50
+expect offworld_lesson_chord_pos 1
 key 10 down
-wait 320
+wait 100
+key 10 up
+wait 50
+expect offworld_lesson_chord_pos 2
+wait 10000
 key 14 down
 wait 1300
-key 7 up
-key 10 up
 key 14 up
 wait 50
 expect offworld_lesson_step 11

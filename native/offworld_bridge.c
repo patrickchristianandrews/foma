@@ -136,7 +136,7 @@ static unsigned concert_dancers,concert_moves;
 #endif
 static int chapter_boss(void){return (BOSS_WORLD_MASK&(1u<<scene))!=0;}
 static unsigned boss_done;
-static uint32_t boss_due;
+static unsigned lesson_chord_mask;
 
 static const char *const lesson_names[QUEST_WORLDS]={"FIND THE NOTES","C MAJOR SCALE","A MINOR SCALE","MAJOR TRIADS","STEADY BEAT","PERFECT FIFTHS","CHORD JOURNEY","MELODY MISSION","BLUES ECHO","CHROMATIC RUN","MINOR CADENCE","MELODY + CHORD","ARPEGGIO RUN","CHORD CIRCUIT","FINAL RESONANCE"};
 static const char *const pitch_names[12]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -151,13 +151,8 @@ static int lesson_chord_root(void){
  return 0;
 }
 static int lesson_chord_third(void){int r=lesson_chord_root();return (r+((lesson_target()&PC((r+3)%12))?3:4))%12;}
-static unsigned boss_window(void){return scene<8?2200u-(unsigned)scene*140u:4500u-(unsigned)(scene-8)*200u;}
-static unsigned boss_hold(int chord,int partial){
- if(scene>=8)return chord?(partial?180u:450u):250u;
- if(scene==4&&!chord)return 200u;
- if(chord)return partial?300u:800u+(unsigned)scene*30u;
- return 360u+(unsigned)scene*35u;
-}
+/* The boss is a musical puzzle, not a reaction-time test. No deadline. */
+static unsigned boss_hold(int chord){return chord?450u:250u;}
 static const char *const backing_names[]={"OFF","ORBIT PULSE","NEBULA DRIFT","ALIEN GROOVE","STAR ARPEGGIO"};
 static const uint8_t backing_roots[4][4]={{9,5,0,7},{0,9,5,7},{9,7,5,7},{0,5,9,7}};
 static const uint16_t backing_ms[]={600,600,720,480,420};
@@ -224,7 +219,7 @@ static void backing_play(uint32_t now,unsigned fresh,unsigned held){
 }
 static void backing_cycle(uint32_t now){backing_style=(backing_style+1)%5;backing_restart(now);}
 
-static uint32_t lesson_feedback_at,lesson_beat;
+static uint32_t lesson_feedback_at;
 static int lesson_chord_pos,lesson_played,lesson_expected;
 static uint32_t lesson_errors;
 static unsigned lesson_pitch_mask(uint32_t held){
@@ -233,10 +228,10 @@ static unsigned lesson_pitch_mask(uint32_t held){
  return mask;
 }
 static int lesson_next_pitch(void){
- if(lesson_is_chord()){int root=lesson_chord_root();return lesson_chord_pos==1?lesson_chord_third():lesson_chord_pos==2?(root+7)%12:root;}
+ if(lesson_is_chord()){int root=lesson_chord_root(),third=lesson_chord_third();if(!(lesson_chord_mask&PC(root)))return root;if(!(lesson_chord_mask&PC(third)))return third;return (root+7)%12;}
  unsigned target=lesson_target();for(int p=0;p<12;p++)if(target&PC(p))return p;return 0;
 }
-static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesson_feedback=lesson_chord_pos=0;lesson_beat=boss_due=0;hold_reset();}
+static void lesson_reset_step(void){lesson_step=lesson_wait=lesson_release=lesson_feedback=lesson_chord_pos=0;lesson_chord_mask=0;hold_reset();}
 /* SAVE is a single press, globally available in Neon Tides. Switching
  * learning off never resets an encounter or silences the backing track. */
 static void learning_set(uint32_t now,int enabled){
@@ -263,7 +258,7 @@ static void boss_rush_toggle(uint32_t now){
 }
 static void lesson_correct(uint32_t now){
  lesson_feedback=1;lesson_feedback_at=now;lesson_streak++;if(!boss_stage)lesson_score+=10u;
- lesson_step++;lesson_release=1;lesson_chord_pos=0;boss_due=0;
+ lesson_step++;lesson_release=1;lesson_chord_pos=0;lesson_chord_mask=0;
  if(lesson_step>=lesson_length()){
   lesson_wait=1;
   if(!boss_stage)lesson_done|=1u<<scene;
@@ -274,8 +269,7 @@ static void lesson_correct(uint32_t now){
 static void lesson_wrong(uint32_t now){
  /* Retry the current note or chord, never erase a completed boss step.
   * A failed chord restarts only that chord. Keep completed boss bits. */
- hold_reset();lesson_feedback=-1;lesson_feedback_at=now;lesson_streak=0;lesson_release=1;lesson_chord_pos=0;lesson_errors++;
- if(boss_stage)lesson_beat=boss_due=0;
+ hold_reset();lesson_feedback=-1;lesson_feedback_at=now;lesson_streak=0;lesson_release=1;lesson_errors++;
 }
 static void concert_start(uint32_t now){
  concert=1;concert_at=now;boss_stage=0;
@@ -305,38 +299,33 @@ static void lesson_input(uint32_t now,uint32_t pressed){
   }
   return;
  }
- if(lesson_release){if(!keys()){lesson_release=0;if(boss_stage&&lesson_step)boss_due=now+boss_window();}return;}
+ if(lesson_release){if(!keys())lesson_release=0;return;}
  unsigned target=lesson_target(),held=lesson_pitch_mask(keys()),fresh=lesson_pitch_mask(pressed);
  int chord=lesson_is_chord(),expected=lesson_next_pitch();lesson_expected=expected;
- if(boss_stage&&!hold_ms&&boss_due&&(int32_t)(now-boss_due)>0){lesson_wrong(now);lesson_feedback=-4;return;}
  if(hold_ms){
+  /* Chord tones may be tapped individually or held together. A valid final
+   * tone always counts, including a short tap. Later melodies and bosses
+   * also accept taps, while early lessons retain the original hold tutorial. */
   if(held!=hold_mask){
+   if(chord||boss_stage||scene>=8){hold_reset();lesson_correct(now);return;}
    lesson_wrong(now);lesson_feedback=-3;return;
   }
   if(hold_progress(now)<100)return;
-  hold_reset();
-  if(chord&&held!=target){lesson_chord_pos++;lesson_feedback=1;lesson_feedback_at=now;if(boss_stage)boss_due=now+boss_window();return;}
-  lesson_correct(now);return;
+  hold_reset();lesson_correct(now);return;
  }
  if(!pressed)return;
  for(int pc=0;pc<12;pc++)if(fresh&PC(pc)){lesson_played=pc;if(pc!=expected)break;}
  if(chord){
-  if(held==target&&fresh==target){hold_begin(now,held,boss_stage?boss_hold(1,0):600);return;}
-  unsigned required=0;int root=lesson_chord_root();
-  if(lesson_chord_pos>0)required|=PC(root);
-  if(lesson_chord_pos>1)required|=PC(lesson_chord_third());
-  if(fresh!=PC(expected)||held!=(required|PC(expected))){lesson_wrong(now);return;}
-  lesson_feedback=0;hold_begin(now,held,boss_stage?boss_hold(1,lesson_chord_pos!=2):lesson_chord_pos==2?600:300);return;
+  if(fresh&~target){lesson_wrong(now);return;}
+  lesson_chord_mask|=fresh&target;
+  lesson_chord_pos=0;
+  for(int pc=0;pc<12;pc++)if(lesson_chord_mask&PC(pc))lesson_chord_pos++;
+  if(lesson_chord_mask==target){lesson_feedback=0;hold_begin(now,held,boss_stage?boss_hold(1):600);return;}
+  lesson_feedback=1;lesson_feedback_at=now;return;
  }
- if(held!=target||fresh!=target){lesson_wrong(now);return;}
- if(scene==4){
-  if(lesson_step){
-   int32_t delta=(int32_t)(now-lesson_beat);
-   if(delta<(boss_stage?340:380)||delta>(boss_stage?540:820)){lesson_step=0;lesson_beat=0;lesson_wrong(now);lesson_feedback=-2;return;}
-  }
-  lesson_beat=now;
- }
- lesson_feedback=0;hold_begin(now,target,boss_stage?boss_hold(0,0):scene==4?240:lesson_step==lesson_lengths[scene]-1?600:300);
+ if(!(fresh&target)||(fresh&~target)){lesson_wrong(now);return;}
+ /* Rhythm world teaches the beat without resetting progress for timing. */
+ lesson_feedback=0;hold_begin(now,held,boss_stage?boss_hold(0):scene==4?240:lesson_step==lesson_lengths[scene]-1?600:300);
 }
 static const uint8_t knobs[]={ENC_KNOB1,ENC_KNOB2,ENC_KNOB3,ENC_KNOB4};
 static int bound(int x,int low,int high){return x<low?low:x>high?high:x;}
@@ -704,7 +693,7 @@ static void concert_draw(uint32_t now,int intro){
   int start=intro?0:i*650;
   if(age<(uint32_t)start)continue;
   int progress=intro?1000:bound((int)(age-start),0,1000);
-  int top=62+(17*progress)/1000;
+  int top=55+(12*progress)/1000;
   int sway=0,bob=0;
   if(progress<1000){
    saucer(x,55,now,colors[i],18,116);
@@ -713,23 +702,40 @@ static void concert_draw(uint32_t now,int intro){
    int wave=phase>4?8-phase:phase;
    sway=i==0?wave-2:i==1?(phase%2?3:-3):i==2?4-wave*2:i==3?wave*2-4:phase%2?1:-1;
    bob=i==1||i==3?wave:phase%2?2:0;
-   if(intro){sway=wave-2;bob=wave;}
+   if(intro){sway=(wave-2)*2;bob=wave*2;}
+   else {sway*=2;bob*=2;}
    top-=bob;x+=sway;
 #ifdef PLAT_HOST
    if(!intro){concert_dancers|=1u<<i;if(sway||bob)concert_moves|=1u<<i;}
 #endif
   }
   /* Full-body dancers: original heads/torso, separate arms and legs. */
-  rapper_boss(performers[i],x,top,28,colors[i]);
-  int arm=progress<1000?0:(int)((now/180u+(intro?0:i))%3u)-1;
-  line(x-9,top+18,x-15,top+21+arm*5,colors[i]);
-  line(x+9,top+18,x+15,top+21-arm*5,colors[i]);
-  line(x-4,top+25,x-7-arm*3,top+36,WHITE);
-  line(x+4,top+25,x+7+arm*3,top+36,WHITE);
-  rect(x-10-arm*3,top+35,7,2,colors[i]);rect(x+4+arm*3,top+35,7,2,colors[i]);
+  int phase=(int)((now/150u+(intro?0:i*2))%8u);
+  int swing=phase<4?phase:7-phase,arm=progress<1000?0:swing-1;
+  int left=arm*4,right=(intro?-arm:((phase+2)%4-1))*4;
+  int foot=progress<1000?0:(phase<4?4:-4);
+  uint16_t shadow=RGB(22,19,39),shoe=RGB(237,230,250);
+  rellipse((RapperArt){x-19,top+42,38,7},40,30,29,22,shadow);
+  /* Thick articulated limbs, colored sleeves, hands, knees and sneakers. */
+  for(int k=-1;k<=1;k++){
+   line(x-10+k,top+21,x-15+k,top+26-left/2,shadow);
+   line(x-15+k,top+26-left/2,x-18+k,top+23-left,colors[i]);
+   line(x+10+k,top+21,x+15+k,top+26-right/2,shadow);
+   line(x+15+k,top+26-right/2,x+18+k,top+23-right,colors[i]);
+   line(x-5+k,top+30,x-8+k+foot/2,top+36,colors[i]);
+   line(x-8+k+foot/2,top+36,x-9+k-foot,top+43,shadow);
+   line(x+5+k,top+30,x+8+k-foot/2,top+36,colors[i]);
+   line(x+8+k-foot/2,top+36,x+9+k+foot,top+43,shadow);
+  }
+  rect(x-20,top+21-left,4,5,RGB(200,142,101));
+  rect(x+16,top+21-right,4,5,RGB(200,142,101));
+  rect(x-13-foot,top+42,9,3,shoe);rect(x+5+foot,top+42,9,3,shoe);
+  rect(x-13-foot,top+45,9,1,colors[i]);rect(x+5+foot,top+45,9,1,colors[i]);
+  rapper_boss(performers[i],x,top,33,colors[i]);
  }
  /* All five stay on stage with a beat-reactive light strip and captions. */
- for(int j=0;j<12;j++)rect(5+j*19,134,16,2,colors[(j+beat)%5]);
+ for(int j=0;j<12;j++){int h=2+(int)((now/90u+j*7)%9u);rect(5+j*19,135-h,16,h,colors[(j+beat)%5]);}
+ for(int j=0;j<7;j++){int x=9+(int)((now/35u+j*37)%220u),y=48+(j*11)%18;rect(x,y,2,2,colors[(j+beat)%5]);}
  frame(3,45,234,93,neon);
  if(intro){
   text(8,25,boss_rush?"BOSS RUSH - YOUR MISSION":"ALIEN QUEST - YOUR MISSION",neon,FONT_SMALL);
@@ -967,7 +973,7 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
  else if(lesson_wait){text(5,176,boss_stage?"BOSS BEAM LOCKED!":"SEQUENCE COMPLETE!",WHITE,FONT_SMALL);text(5,196,boss_stage?"GUARDIAN CAPTURE":"KEYS OFF - ENCOUNTER",neon,FONT_SMALL);}
  else {
   int next=lesson_next_pitch();
-  lesson_keyboard(hold_ms||!(lesson_pitch_mask(keys())&PC(next))?next:-1,0,neon);
+  lesson_keyboard(hold_ms||!(lesson_pitch_mask(keys())&PC(next))?next:-1,lesson_chord_mask,neon);
   text(160,178,lesson_is_chord()?"ADD:":"NEXT:",WHITE,FONT_SMALL);
   text(160,194,pitch_names[next],neon,FONT_SMALL);
   if(hold_ms){strcpy(msg,"HOLD UNTIL SCAN ENDS");}
@@ -980,7 +986,7 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
   }else if(scene==4){
    strcpy(msg,lesson_step?"PLAY ON THE BEAT":"START WITH C");
   }else if(lesson_feedback>0&&now-lesson_feedback_at<700u)strcpy(msg,"CORRECT! NEXT KEY");
-  else strcpy(msg,lesson_is_chord()?"HOLD + ADD LIT KEY":boss_stage?"BOSS: FOLLOW LIT KEY":"FOLLOW LIT KEY");
+  else strcpy(msg,lesson_is_chord()?"TAP OR HOLD CHORD NOTES":boss_stage?"BOSS: TAKE YOUR TIME":"FOLLOW LIT KEY");
   text(5,208,msg,ink,FONT_SMALL);
  }
  rect(0,footer,240,h,BLACK);
