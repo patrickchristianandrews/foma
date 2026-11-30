@@ -146,8 +146,9 @@ static int lesson_chord_root(void){
  return 0;
 }
 static int lesson_chord_third(void){int r=lesson_chord_root();return (r+((lesson_target()&PC((r+3)%12))?3:4))%12;}
-static unsigned boss_window(void){return scene<8?2200u-(unsigned)scene*140u:1200u-(unsigned)(scene-8)*50u;}
+static unsigned boss_window(void){return scene<8?2200u-(unsigned)scene*140u:4500u-(unsigned)(scene-8)*200u;}
 static unsigned boss_hold(int chord,int partial){
+ if(scene>=8)return chord?(partial?180u:450u):250u;
  if(scene==4&&!chord)return 200u;
  if(chord)return partial?300u:800u+(unsigned)scene*30u;
  return 360u+(unsigned)scene*35u;
@@ -267,7 +268,7 @@ static void lesson_correct(uint32_t now){
 }
 static void lesson_wrong(uint32_t now){
  hold_reset();lesson_feedback=-1;lesson_feedback_at=now;lesson_streak=0;lesson_release=1;lesson_chord_pos=0;lesson_errors++;
- if(boss_stage){lesson_step=0;lesson_beat=boss_due=0;}
+ if(boss_stage){if(scene<8)lesson_step=0;lesson_beat=boss_due=0;}
 }
 static void lesson_input(uint32_t now,uint32_t pressed){
  if(!lesson)return;
@@ -876,7 +877,7 @@ static void lesson_draw(uint32_t now,uint16_t neon,uint16_t pink){
    ink=RGB(255,110,110);
    if(lesson_feedback==-3)strcpy(msg,"HOLD LONGER - RETRY");
    else if(lesson_feedback==-2)strcpy(msg,"OFF BEAT - RETRY");
-   else if(lesson_feedback==-4)strcpy(msg,"TOO SLOW - RESTART");
+   else if(lesson_feedback==-4)strcpy(msg,scene>=8?"TOO SLOW - RETRY":"TOO SLOW - RESTART");
    else {strcpy(msg,"WRONG ");strcat(msg,pitch_names[lesson_played]);strcat(msg," TRY ");strcat(msg,pitch_names[lesson_expected]);}
   }else if(scene==4){
    strcpy(msg,lesson_step?"PLAY ON THE BEAT":"START WITH C");
