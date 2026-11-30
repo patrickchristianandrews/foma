@@ -57,7 +57,7 @@ static unsigned city,station,search_city;
 static int station_valid;
 static int browsing,requested,lookup,active,search_started;
 static uint32_t lookup_due,search_since;
-static volatile int volume=85;
+static volatile int volume=100;
 static char url[96],title[32]="Groove Salad",fav_id[12],fav_title[32];
 static const char *notice="";
 static const char fallback[]="http://ice4.somafm.com/groovesalad-128-mp3";

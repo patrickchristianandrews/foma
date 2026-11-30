@@ -38,7 +38,7 @@ static Project p;
 enum {HOME, MIX, ENV, MOTION, EDIT, GLOBAL, FX, SEQ, SECTION_SOUND, WEATHER, SONG_DETAILS, RADIO, CATALOG, LOOP_BUILDER, OCEAN_VIS};
 static int page, cursor, octave, loopSection, repeat, transpose;
 static volatile int masterLevel=100;
-static uint8_t level[8]={85,85,85,85,85,85,85,85};
+static uint8_t level[8]={100,100,100,100,100,100,100,100};
 static uint8_t shape[8]={0,1,1,1,1,1,1,1};
 static int toneDepth[8]={0,16,20,28,8,36,24,12};
 static int tails[8]={11,12,13,13,15,11,12,13};
@@ -94,7 +94,7 @@ static const Instrument *instrument(int ch){return ch?&instruments[preset[ch]]:&
 static void chooseInstrument(int ch,int id){
  preset[ch]=(uint8_t)wrap(id,ch?COUNT(instruments):COUNT(kits));
  const Instrument *patch=instrument(ch);
- shape[ch]=patch->ratio-1;level[ch]=patch->level;toneDepth[ch]=patch->depth;tails[ch]=patch->tail;
+ shape[ch]=patch->ratio-1;level[ch]=100;toneDepth[ch]=patch->depth;tails[ch]=patch->tail;
  motion[ch]=0;drive[ch]=ch?0:patch->depth;
 }
 typedef struct { Project project; uint8_t presets[NC]; } SavedProject;
@@ -429,7 +429,7 @@ void audio(int32_t *out,uint32_t frames){
 }
 /* Catalog player uses the existing FM voices, with exact source pitches,
  * delta-time scheduling and bounded per-note releases. It never edits p. */
-static int catalogIndex,catalogPlaying,catalogEvent,catalogVolume=75,catalogSpeed=100,catalogPatch=0;
+static int catalogIndex,catalogPlaying,catalogEvent,catalogVolume=100,catalogSpeed=100,catalogPatch=0;
 static uint32_t catalogStart,catalogTick,catalogEnd,catalogOff[6];
 static const uint8_t catalogVoices[6]={1,2,3,5,6,7};
 static const char *catalogPatches[]={"SOFT KEYS","FM BELLS","WARM ORGAN","BRIGHT KEYS"};
@@ -1632,6 +1632,9 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_lfo"))*v=room_lfo;
  else if(!strcmp(name,"room_tempo_offset"))*v=room_tempo_offset;
  else if(!strcmp(name,"room_backing_level"))*v=room_backing_level;
+ else if(!strcmp(name,"master_volume"))*v=masterLevel;
+ else if(!strcmp(name,"catalog_volume"))*v=catalogVolume;
+ else if(!strcmp(name,"track_volume_min")){*v=100;for(int ch=0;ch<NC;ch++)if(level[ch]<*v)*v=level[ch];}
  else if(!strcmp(name,"room_air"))*v=ambientLevel;
  else if(!strcmp(name,"room_storm_stage"))*v=storm_stage();
  else if(!strcmp(name,"room_storm_count"))*v=(int)storm_count;

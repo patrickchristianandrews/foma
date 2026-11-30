@@ -1,4 +1,9 @@
 wait 3500
+expect master_volume 100
+expect track_volume_min 100
+expect catalog_volume 100
+expect room_backing_level 100
+expect radio_volume 100
 expect wifi_state 5
 tap HOME
 tap HOME
