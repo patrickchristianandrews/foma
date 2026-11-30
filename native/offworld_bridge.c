@@ -106,8 +106,11 @@ static const uint16_t boss_steps[NWORLD][8]={
  {PC(0),PC(4),PC(7),TRI(0,4,7),PC(9),PC(11),TRI(7,11,2),TRI(0,4,7)}
 };
 static const uint8_t boss_lengths[NWORLD]={5,8,8,4,6,8,5,8};
-static const char *const boss_names[NWORLD]={"RICK ROSS","SPORE TITAN","VOID SENTINEL","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
+static const char *const boss_names[NWORLD]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","SIGNAL OVERLORD","RUIN GUARDIAN","ICE EMPEROR"};
+/* Chapters end at worlds 3, 6, and 8 (the final two-world chapter). */
+#define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<7))
 static int boss_stage;
+static int chapter_boss(void){return (BOSS_WORLD_MASK&(1u<<scene))!=0;}
 static unsigned boss_done;
 static uint32_t boss_due;
 
@@ -241,10 +244,11 @@ static void lesson_input(uint32_t now,uint32_t pressed){
  if(!lesson)return;
  if(lesson_wait){
   if(!event_kind&&!success_active(now)){
-   if(!boss_stage){boss_stage=1;lesson_reset_step();lesson_release=1;backing_restart(now);return;}
-   /* A guardian is cleared only after its complete rendered encounter. */
-   if(!(boss_done&(1u<<scene))){lesson_reset_step();lesson_release=1;return;}
-   if(boss_done==255u){lesson_wait=2;return;}
+   if(!boss_stage&&chapter_boss()){boss_stage=1;lesson_reset_step();lesson_release=1;backing_restart(now);return;}
+   /* A chapter guardian is cleared only after its complete rendered encounter.
+    * Ordinary worlds advance after their normal earned abduction. */
+   if(boss_stage&&!(boss_done&(1u<<scene))){lesson_reset_step();lesson_release=1;return;}
+   if(lesson_done==255u&&boss_done==BOSS_WORLD_MASK){lesson_wait=2;return;}
    boss_stage=0;film_cut(now,(scene+1)%NWORLD);lesson_reset_step();lesson_release=1;backing_restart(now);
   }
   return;
@@ -479,7 +483,7 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
   int by=bound(y-14,sy+10,116);
   if(age<LIFT_MS){
    int r=age<APPROACH_MS?20:20-lift*8/1000;
-   if(scene==0){ross_boss(x,by,r,ink);}
+   if(scene==2){ross_boss(x,by,r,ink);}
    else {
    orb(x,by,r,ink);orb(x,by,r-3,RGB(32,24,54));
    rect(x-r/2,by-5,r,11,ink);orb(x-4,by-2,2,WHITE);orb(x+4,by-2,2,WHITE);
@@ -607,12 +611,12 @@ static void alien_draw(uint32_t now){
  saucer(ship,sy,now,ink,abduct?(age>=APPROACH_MS&&age<LIFT_MS?(event_boss?58:boosted?46:30):0):((latched||pulse>3)?pulse+1:0),119);
  if(lesson&&boss_stage&&!abduct&&!success_active(now)){
   int gx=120,gy=111;
-  if(scene==0)ross_boss(gx,gy,18,ink);
+  if(scene==2)ross_boss(gx,gy,18,ink);
   else {orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
   orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);}
   int health=(lesson_length()-lesson_step)*80/lesson_length();
   rect(80,128,80,4,RGB(40,48,64));rect(80,128,health,4,RGB(255,170,100));
-  rect(5,46,142,16,BLACK);text(8,46,scene==0?"RICK ROSS":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
+  rect(5,46,142,16,BLACK);text(8,46,scene==2?"RICK ROSS":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
  }
  if(abduct&&age>=APPROACH_MS&&age<LIFT_MS)for(int i=0;i<7;i++){int yy=sy+14+(int)((age/25u+i*11u)%36u);pixel(ship+(i-3)*3,yy,WHITE);}
  encounter_draw(now,ship,sy,ink);
@@ -756,7 +760,7 @@ void lw_offworld_draw(void){
  text(8,25,world_page?"WORLD SETTINGS":backing_style?backing_names[backing_style]:lesson?"ALIEN MUSIC QUEST":names[preset],pink,FONT_SMALL);
  alien_draw(now);
  if(success_active(now)){
-  const char *msg=success_boss?(scene==0?"RICK ROSS ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
+  const char *msg=success_boss?(scene==2?"RICK ROSS ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
  }
