@@ -71,9 +71,11 @@ static volatile uint8_t fxDelay,fxReverb,fxChorus,fxFilter;
 static int fxParameter;
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
 static volatile uint8_t room_audio,room_fx,room_env=1,room_lfo;
-static int room_layers,room_solo;
+static int room_layers,room_solo,room_cast;
+static uint32_t room_cast_until;
+static const char *const room_cast_names[]={"TIDBIT","BEAR","MONKEY","ALL THREE"};
 #ifdef PLAT_HOST
-static unsigned room_played_layers;
+static unsigned room_played_layers,room_cast_drawn,room_dance_drawn;
 #endif
 static int room_tempo_offset,room_weather_edit;
 static volatile int room_backing_level=100;
@@ -781,6 +783,117 @@ static void storm_update(uint32_t now){
  }
 }
 #endif
+#if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+/* Scaled procedural full-body sprites. No new bitmap or frame buffer.
+ * Model coordinates are 80x80, scaled into the existing window. */
+typedef struct {int x,y,size;} RoomActor;
+static void actor_rect(RoomActor a,int x,int y,int w,int h,uint16_t color){
+ int l=a.x+x*a.size/80,r=a.x+(x+w)*a.size/80;
+ int t=a.y+y*a.size/80,b=a.y+(y+h)*a.size/80;
+ if(r>l&&b>t)rect(l,t,r-l,b-t,color);
+}
+static void actor_oval(RoomActor a,int x,int y,int rx,int ry,uint16_t color){
+ for(int dy=-ry;dy<=ry;dy++){
+  int dx=rx;while(dx>0&&dx*dx*ry*ry+dy*dy*rx*rx>rx*rx*ry*ry)dx--;
+  actor_rect(a,x-dx,y+dy,2*dx+1,1,color);
+ }
+}
+static void actor_limb(RoomActor a,int x,int y,int ex,int ey,int radius,uint16_t color){
+ for(int i=0;i<=8;i++)actor_oval(a,x+(ex-x)*i/8,y+(ey-y)*i/8,radius,radius,color);
+}
+static void room_animal(RoomActor a,int monkey,int phase,int dancing,uint32_t now){
+ uint16_t outline=RGB(72,43,53),fur=monkey?RGB(176,105,65):RGB(198,139,87);
+ uint16_t face=monkey?RGB(251,207,157):RGB(244,205,164),pink=RGB(243,157,162);
+ int swing=dancing?((phase<4?phase:7-phase)*2-3):0;
+ int bob=dancing?(monkey?(phase%4==1?7:phase%4==2?4:0):(phase%4==1||phase%4==2?3:0)):0;
+ a.y-=bob;
+ /* Feet and knees step independently, even with the body in place. */
+ int foot=dancing?(phase%4==1?4:phase%4==3?-4:0):0;
+ actor_oval(a,29,71-foot,10,6,outline);actor_oval(a,29,70-foot,8,5,fur);
+ actor_oval(a,51,71+foot,10,6,outline);actor_oval(a,51,70+foot,8,5,fur);
+ if(monkey){
+  /* Curled tail follows the monkey's swinging hips. */
+  actor_limb(a,53,61,66,57+swing,3,outline);
+  actor_limb(a,66,57+swing,72,46+swing,3,fur);
+  actor_limb(a,72,46+swing,67,39+swing,3,fur);
+  actor_limb(a,67,39+swing,61,43+swing,2,fur);
+ }
+ int bx=40+(monkey?swing:swing/2);
+ actor_oval(a,bx,52,monkey?15:19,20,outline);
+ actor_oval(a,bx,52,monkey?14:18,19,fur);
+ actor_oval(a,bx,55,monkey?10:13,13,face);
+ /* Monkey reaches overhead and swaps arms; bear makes broad paw steps. */
+ int liftL=dancing?(monkey?(phase<4?23:43):(phase<4?39:55)):53;
+ int liftR=dancing?(monkey?(phase<4?43:23):(phase<4?55:39)):53;
+ int arm=monkey?13:14;
+ actor_limb(a,bx-12,43,arm,liftL,monkey?5:7,outline);
+ actor_limb(a,bx-12,43,arm,liftL,monkey?4:6,fur);
+ actor_limb(a,bx+12,43,80-arm,liftR,monkey?5:7,outline);
+ actor_limb(a,bx+12,43,80-arm,liftR,monkey?4:6,fur);
+ actor_oval(a,arm,liftL,4,4,face);actor_oval(a,80-arm,liftR,4,4,face);
+ int hx=40+(monkey?swing:swing/2),hy=25;
+ for(int k=-1;k<=1;k+=2){
+  int ex=hx+k*(monkey?18:13),ey=monkey?hy-1:hy-13;
+  actor_oval(a,ex,ey,7,8,outline);actor_oval(a,ex,ey,6,7,fur);actor_oval(a,ex,ey,4,5,pink);
+ }
+ actor_oval(a,hx,hy,18,17,outline);actor_oval(a,hx,hy,17,16,fur);
+ if(monkey){
+  actor_oval(a,hx-7,hy-4,9,10,face);actor_oval(a,hx+7,hy-4,9,10,face);
+  actor_oval(a,hx,hy+7,13,9,face);
+  actor_limb(a,hx-5,10,hx-1,5,1,outline);actor_limb(a,hx-1,5,hx+4,9,1,outline);
+ }else actor_oval(a,hx,hy+7,11,8,face);
+ int blink=(now/120u)%37u==0;
+ for(int k=-1;k<=1;k+=2){
+  actor_oval(a,hx+k*7,hy-3,2,blink?1:3,outline);
+  if(!blink)actor_rect(a,hx+k*7,hy-4,1,1,WHITE);
+ }
+ actor_oval(a,hx,hy+4,3,2,outline);
+ if(dancing&&(phase&1)){actor_oval(a,hx,hy+10,4,4,outline);actor_oval(a,hx,hy+12,2,1,pink);}
+ else {actor_oval(a,hx,hy+9,5,2,outline);actor_rect(a,hx-4,hy+7,9,1,face);}
+}
+static void room_tidbit_dance(RoomActor a,int phase,int dancing){
+ /* Preserve original mascot pixels; bebop is a swaying, alternating
+  * step with a small downbeat hop, rather than a replacement drawing. */
+ int sway=dancing?(phase<4?2:-2):0;
+ int bob=dancing?(phase%4==1?5:phase%4==2?2:0):0;
+ a.y-=bob;
+#ifdef TIDBIT_ROOM_HIRES
+#ifdef TIDBIT_ROOM_SPANS
+ unsigned pos=0;
+ for(int y=0;y<80;y++)for(int j=0;j<tidbitRoomSpan[y][1];j++){
+  uint16_t color=tidbitRoomPortrait[pos++];
+  int x=tidbitRoomSpan[y][0]+j;
+#else
+ for(int y=0;y<80;y++)for(int x=0;x<80;x++){
+  uint16_t color=tidbitRoomPortrait[y*80+x];
+#endif
+  int bend=sway*(80-y)/80;
+  int step=dancing&&y>65?((x<40)==(phase<4)?-2:0):0;
+  if(color)actor_rect(a,x+bend,y+step,1,1,color);
+ }
+#else
+ for(int y=0;y<18;y++)for(int x=0;x<24;x++){
+  uint16_t color=tidbitPortrait[y*24+x];if(color)actor_rect(a,4+x*3+sway,22+y*3,3,3,color);
+ }
+#endif
+}
+static void room_cast_draw(uint32_t now){
+ int dancing=weather.playing||playing||room_tidbit_active(now);
+ unsigned beat=60000u/(unsigned)room_bpm();
+ int phase=dancing?(int)((now/(beat/4u))%8u):0;
+ unsigned mask=room_cast==3?7u:1u<<room_cast;
+ for(int i=0;i<3;i++)if(mask&(1u<<i)){
+  RoomActor a={room_cast==3?61+i*55:96,room_cast==3?95:70,room_cast==3?55:80};
+  int pose=(phase+i*2)%8;
+  if(i==0)room_tidbit_dance(a,pose,dancing);
+  else room_animal(a,i==2,pose,dancing,now);
+#ifdef PLAT_HOST
+  room_cast_drawn|=1u<<i;
+  if(dancing)room_dance_drawn|=1u<<i;
+#endif
+ }
+}
+#endif
 static void weather_hud(uint32_t now){
  const uint16_t peach=RGB(255,174,117), purple=RGB(183,137,235), dim=RGB(103,66,76);
  const uint16_t sky=RGB(18,17,37);
@@ -837,6 +950,9 @@ static void weather_hud(uint32_t now){
  rect(88,140,92,12,RGB(125,78,119));
  /* Actual website mascot, rendered at native room resolution rather than
   * enlarging the tiny sequencer portrait. Gentle note-driven bob. */
+ #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ room_cast_draw(now);
+ #else
 #ifdef TIDBIT_ROOM_HIRES
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  int room_hit=room_tidbit_active(now);
@@ -867,6 +983,7 @@ static void weather_hud(uint32_t now){
  tidbit_mouth(98,96,3,(int32_t)(active[7]-now)>0 && !(p.mute&(1<<7)),now);
 #endif
 #endif
+#endif /* native cast / original non-native portrait */
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
  if(room_tidbit_active(now)){
   /* Music-note accents rise beside the intact full-body sprite. */
@@ -957,6 +1074,7 @@ static void weather_hud(uint32_t now){
  if(animalLevel)text(34,35,"CALL",purple,FONT_SMALL);
  if(weather.playing)rect(196,8,7,7,purple);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
+ if((int32_t)(room_cast_until-now)>0){rect(0,220,240,20,RGB(49,30,49));text(8,222,"EDIT:",peach,FONT_SMALL);text(62,222,room_cast_names[room_cast],WHITE,FONT_SMALL);}
  if((int32_t)(room_controls_until-now)>0){
   rect(5,151,230,49,RGB(49,30,49));
   if(room_weather_edit&&!live){
@@ -1684,6 +1802,9 @@ int lw_loop_expect(const char *name,int *v){
  else if(!strcmp(name,"room_fx"))*v=room_fx;
  else if(!strcmp(name,"room_layers"))*v=room_layers;
  else if(!strcmp(name,"room_solo"))*v=room_solo;
+ else if(!strcmp(name,"room_cast"))*v=room_cast;
+ else if(!strcmp(name,"room_cast_drawn"))*v=(int)room_cast_drawn;
+ else if(!strcmp(name,"room_dance_drawn"))*v=(int)room_dance_drawn;
  else if(!strcmp(name,"room_layer_mask"))*v=(int)room_layer_mask();
  else if(!strcmp(name,"room_played_layers"))*v=(int)room_played_layers;
  else if(!strcmp(name,"room_env"))*v=room_env;
@@ -1887,7 +2008,7 @@ static void panel_lights(uint32_t now){
   available=LIT(BTN_OCT_DOWN)|LIT(BTN_OCT_UP)|LIT(BTN_FX)|LIT(BTN_SEL)|LIT(BTN_ENV)|LIT(BTN_LFO)|LIT(BTN_PLAY);
   if(weather.playing||playing)active|=LIT(BTN_PLAY);
 #if defined(FOMA_NATIVE_WIFI) && FOMA_NATIVE_WIFI
-  available|=LIT(BTN_GLO)|LIT(BTN_ARP)|LIT(BTN_REC)|LIT(BTN_SAVE);
+  available|=LIT(BTN_GLO)|LIT(BTN_ARP)|LIT(BTN_REC)|LIT(BTN_SAVE)|LIT(BTN_EDIT);
 #endif
   if(ambientLevel)active|=LIT(BTN_ENV);
   if(animalLevel)active|=LIT(BTN_LFO);
@@ -2060,6 +2181,11 @@ void loop(void){
     room_controls_until=now+5500u;
    }
    if(button_pressed(BTN_SEL)){room_solo=0;room_layers=(room_layers+1)%4;releaseRequested=1;room_controls_until=now+5500u;}
+   if(button_pressed(BTN_EDIT)){room_cast=(room_cast+1)%4;room_cast_until=now+5000u;lastHud=now-1000u;
+#ifdef PLAT_HOST
+    room_cast_drawn=room_dance_drawn=0;
+#endif
+   }
    if(button_pressed(BTN_ENV)){room_env=(room_env+1)%4;room_controls_until=now+5500u;}
    if(button_pressed(BTN_LFO)){room_lfo=(room_lfo+1)%4;room_controls_until=now+5500u;}
    if(button_pressed(BTN_GLO)){room_weather_edit=!weather_fresh(now)&&!room_weather_edit;room_controls_until=now+5500u;}

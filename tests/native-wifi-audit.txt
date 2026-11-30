@@ -90,6 +90,29 @@ tapkey w0
 expect room_key_active 1
 expect peak_db_min -45
 
+# Full-body character selector, all three dance during playback.
+expect room_cast 0
+tap EDIT
+wait 150
+expect room_cast 1
+expect room_cast_drawn 2
+tap EDIT
+wait 150
+expect room_cast 2
+expect room_cast_drawn 4
+tap EDIT
+wait 150
+expect room_cast 3
+expect room_cast_drawn 7
+tap PLAY
+wait 1000
+expect room_dance_drawn 7
+tap PLAY
+tap EDIT
+wait 150
+expect room_cast 0
+expect room_cast_drawn 1
+
 # Weather controls and named arrangement save.
 tap FX
 expect room_solo 1
