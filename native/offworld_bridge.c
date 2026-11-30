@@ -44,7 +44,7 @@ static unsigned world_hash(unsigned n);
 static uint32_t cut_at,cut_due,cut_count,film_seed;
 static int world_page,world_level,logs_on,auto_cut,idle_events;
 #ifdef PLAT_HOST
-static unsigned rendered_worlds,rendered_events,completed_events,abducted_worlds,glitch_worlds;
+static unsigned rendered_worlds,rendered_events,completed_events,abducted_worlds,glitch_worlds,rapper_portraits,rapper_labels;
 #endif
 static unsigned seen_worlds;
 extern void lw_neon_shift_row(int y,int x,int w,int d);
@@ -125,7 +125,7 @@ static const uint16_t boss_steps[QUEST_WORLDS][16]={
  {PC(0),PC(4),PC(7),TRI(0,4,7),PC(1),PC(6),TRI(2,5,9),PC(9),TRI(5,9,0),PC(11),TRI(7,11,2),TRI(9,0,4),PC(8),PC(4),TRI(4,8,11),TRI(0,4,7)}
 };
 static const uint8_t boss_lengths[QUEST_WORLDS]={5,8,8,4,6,8,5,8,11,0,0,12,0,0,16};
-static const char *const boss_names[QUEST_WORLDS]={"RING GUARDIAN","SPORE TITAN","RICK ROSS","CRYSTAL KING","LAVA COLOSSUS","LIL WAYNE","RUIN GUARDIAN","ICE EMPEROR","ECHO TITAN","","","CHRONO KING","","","VOID EMPEROR"};
+static const char *const boss_names[QUEST_WORLDS]={"","","SNOOP DOGG","","","LIL WAYNE","","","MISSY ELLIOTT","","","BUSTA RHYMES","","","RICK ROSS"};
 /* Five complete chapters, exactly three worlds per boss. */
 #define BOSS_WORLD_MASK ((1u<<2)|(1u<<5)|(1u<<8)|(1u<<11)|(1u<<14))
 static int boss_stage,boss_rush;
@@ -336,7 +336,7 @@ void lw_offworld_enter(void){
  backing_style=1;backing_running=0;backing_notes=backing_hits=0;backing_flash=0;backing_root=9;backing_minor=1;guide_errors=lesson_errors=0;
  uint32_t now=millis();backing_restart(now);cut_count=0;film_seed=world_hash(now+123u);seen_worlds=1u;cut_at=now-400u;cut_due=now+18000u+film_seed%17000u;
 #ifdef PLAT_HOST
- rendered_worlds=rendered_events=completed_events=abducted_worlds=glitch_worlds=0;
+ rendered_worlds=rendered_events=completed_events=abducted_worlds=glitch_worlds=rapper_portraits=rapper_labels=0;
 #endif
  eng_world(0,world_level/100.0f);event_reset(now);
  set_mode(2);
@@ -483,30 +483,104 @@ static void creature(int x,int y,uint32_t now,uint16_t ink){
 }
 /* Fictional musical cameo: original procedural pixel-art caricature,
  * not a photo, recorded voice or endorsement. Center is the portrait. */
-static void ross_boss(int x,int y,int r,uint16_t ink){
- uint16_t skin=RGB(151,96,65),shine=RGB(197,135,87),beard=RGB(30,23,31),gold=RGB(255,214,98);
- orb(x,y,r,ink);orb(x,y,r-2,RGB(39,29,60));
- int head=r*5/9,cy=y-r/4;
- orb(x,cy,head,skin);
- rect(x-head/2,cy-head,head,2,shine);
- rect(x-head,cy-2,head*2+1,4,beard);
- pixel(x-head+2,cy-1,WHITE);pixel(x+2,cy-1,WHITE);
- orb(x,cy+head/2,head-1,beard);
- rect(x-2,cy+head/2,5,1,shine);
- rect(x-r*2/3,y+r/3,r*4/3+1,r/3+1,RGB(81,48,94));
- line(x-r/3,y+r/3,x,y+r*2/3,gold);line(x,y+r*2/3,x+r/3,y+r/3,gold);
- rect(x-2,y+r*2/3,5,3,gold);
+/* Original scalable pixel-art caricatures for fictional musical encounters.
+ * Draw directly to the existing display. No photos, assets, extra framebuffer,
+ * heap, recorded music, voice imitation or endorsement. 80 x 64 design grid. */
+typedef struct {int x,y,w,h;} RapperArt;
+static int rx(RapperArt a,int x){return a.x+x*a.w/80;}
+static int ry(RapperArt a,int y){return a.y+y*a.h/64;}
+static void rbox(RapperArt a,int x,int y,int w,int h,uint16_t color){
+ int xx=rx(a,x),yy=ry(a,y),ww=rx(a,x+w)-xx,hh=ry(a,y+h)-yy;
+ if(ww>0&&hh>0)rect(xx,yy,ww,hh,color);
 }
-/* Original fictional pixel-art music cameo. No recorded voice or endorsement. */
-static void wayne_boss(int x,int y,int r,uint16_t ink){
- uint16_t skin=RGB(155,100,72),hair=RGB(44,27,29),gold=RGB(255,211,96),shirt=RGB(220,215,238);
- orb(x,y,r,ink);orb(x,y,r-2,RGB(33,25,54));
- int head=r*4/9,cy=y-r/4;
- for(int j=-3;j<=3;j++){int xx=x+j*r/7;line(xx,cy-head,xx+(j<0?-2:2),y+r/2,hair);line(xx+1,cy-head,xx+(j<0?-1:3),y+r/2-2,RGB(108,74,49));}
- orb(x,cy,head,skin);rect(x-head/2,cy-head,head,2,hair);
- rect(x-head,cy-2,head*2+1,4,RGB(24,23,35));pixel(x-head+2,cy-1,WHITE);pixel(x+2,cy-1,WHITE);
- pixel(x-head/2,cy+3,hair);pixel(x+head/2,cy+4,hair);rect(x-2,cy+head/2,5,1,gold);
- rect(x-r/2,y+r/3,r+1,r/3+1,shirt);line(x-r/3,y+r/3,x,y+2*r/3,gold);line(x,y+2*r/3,x+r/3,y+r/3,gold);rect(x-2,y+2*r/3,5,3,gold);
+static void rline(RapperArt a,int x,int y,int xx,int yy,uint16_t color){line(rx(a,x),ry(a,y),rx(a,xx),ry(a,yy),color);}
+static void rellipse(RapperArt a,int x,int y,int w,int h,uint16_t color){
+ int d=0;
+ for(int j=h;j>=0;j--){
+  while(d<w&&(d+1)*(d+1)*h*h+j*j*w*w<=w*w*h*h)d++;
+  rbox(a,x-d,y-j,2*d+1,1,color);
+  if(j)rbox(a,x-d,y+j,2*d+1,1,color);
+ }
+}
+static void rapper_boss(int scene_id,int x,int top,int h,uint16_t ink){
+ int w=(scene_id==14?112:90)*h/64;
+ RapperArt a={x-w/2,top,w,h};
+ uint16_t dark=RGB(26,23,34),black=RGB(17,16,24),gold=RGB(255,209,73),glint=RGB(255,242,165);
+ uint16_t skin=RGB(159,104,73),shade=RGB(113,67,49),lit=RGB(200,142,101),shirt=RGB(54,65,95);
+ int broad=scene_id==14,headw=broad?19:scene_id==2?11:15;
+ if(scene_id==5){skin=RGB(164,109,73);shirt=RGB(227,226,235);}
+ else if(scene_id==8){skin=RGB(133,82,61);shirt=RGB(142,58,184);}
+ else if(scene_id==11){skin=RGB(151,95,62);shirt=RGB(41,119,112);}
+ else if(broad){skin=RGB(135,83,56);shade=RGB(93,53,38);lit=RGB(181,124,82);shirt=RGB(35,33,49);}
+ /* Silhouette and broad shoulders, with a colored rim light. */
+ rellipse(a,40,51,broad?39:32,12,ink);
+ rellipse(a,40,53,broad?37:30,10,shirt);
+ rbox(a,33,36,15,14,shade);
+ rbox(a,25,48,30,14,shirt);
+ /* Long locks / braids silhouette behind face. */
+ if(scene_id==2||scene_id==5||scene_id==11){
+  for(int j=0;j<7;j++){
+   int xx=17+j*7;
+   rline(a,xx,8,xx+(j<3?-5:5),46+j%3*3,dark);
+   rline(a,xx+1,9,xx+(j<3?-4:6),46+j%3*3,scene_id==5?RGB(103,76,42):black);
+   rline(a,xx+2,10,xx+(j<3?-3:7),44+j%3*3,dark);
+  }
+ }
+ /* Ears, shaded jaw, face planes and highlights. */
+ rellipse(a,40-headw,25,4,6,shade);rellipse(a,40+headw,25,4,6,shade);
+ rellipse(a,40,23,headw,20,shade);rellipse(a,39,21,headw-2,18,skin);
+ rbox(a,36-headw/2,10,headw,3,lit);
+ rbox(a,38,23,4,9,shade);rbox(a,39,29,5,2,lit);
+ if(scene_id==14){
+  /* Ross: bald head, substantial full beard, wide dark shades, luxury jacket. */
+  rellipse(a,40,33,headw,15,black);rellipse(a,40,29,headw-2,5,dark);
+  rbox(a,30,31,20,2,RGB(65,47,43));
+  rbox(a,35,35,10,2,shade);rbox(a,37,35,6,1,lit);
+  for(int j=0;j<5;j++)rline(a,28+j*5,39,30+j*4,44,dark);
+  rline(a,13,49,28,63,RGB(81,79,105));rline(a,67,49,52,63,RGB(81,79,105));
+ }else if(scene_id==2){
+  /* Snoop: long narrow face, braided hair, thin moustache and goatee. */
+  rbox(a,33,32,14,2,dark);rbox(a,37,37,6,7,black);rbox(a,36,34,8,1,shade);
+  rbox(a,24,5,32,7,dark);rline(a,24,9,56,9,RGB(60,44,39));
+ }else if(scene_id==5){
+  /* Wayne: flowing locks, face tattoo accents and metallic grill. */
+  rbox(a,27,5,26,6,dark);rline(a,31,10,30,32,dark);rline(a,49,10,51,35,dark);
+  rbox(a,28,29,2,2,dark);rbox(a,30,33,1,2,dark);rbox(a,49,28,2,2,dark);
+  rbox(a,34,34,12,3,black);rbox(a,35,35,10,1,gold);rbox(a,37,39,6,2,dark);
+ }else if(scene_id==8){
+  /* Missy: graphic asymmetrical cap, hoop earrings, violet stage outfit. */
+  rbox(a,22,5,37,8,dark);rbox(a,20,11,44,5,RGB(171,113,230));
+  rbox(a,45,9,24,4,RGB(171,113,230));
+  rellipse(a,23,34,4,6,gold);rellipse(a,23,34,2,4,dark);
+  rellipse(a,57,34,4,6,gold);rellipse(a,57,34,2,4,dark);
+  rbox(a,34,34,13,3,RGB(108,39,69));rbox(a,36,34,9,1,RGB(240,143,174));
+  rline(a,14,49,27,61,RGB(216,154,255));rline(a,66,49,53,61,RGB(216,154,255));
+ }else {
+  /* Busta: classic tall locks, energetic expression and green stage coat. */
+  for(int j=0;j<5;j++){rbox(a,25+j*6,1+j%2*2,5,12,dark);rline(a,26+j*6,2,27+j*6,10,RGB(87,57,39));}
+  rbox(a,32,34,16,5,black);rbox(a,34,35,12,2,WHITE);rbox(a,36,41,8,2,dark);
+  rbox(a,14,49,7,10,RGB(109,221,190));rbox(a,59,49,7,10,RGB(109,221,190));
+ }
+ /* Larger glasses with separated lenses and highlights; Busta has expressive eyes. */
+ if(scene_id==11){
+  rbox(a,27,17,10,3,dark);rbox(a,43,17,10,3,dark);
+  rbox(a,28,22,9,5,WHITE);rbox(a,43,22,9,5,WHITE);rbox(a,31,23,4,4,black);rbox(a,46,23,4,4,black);
+ }else{
+  int lens=broad?16:12,left=40-lens-3,right=43;
+  rbox(a,left-2,17,lens+4,10,gold);rbox(a,right-2,17,lens+4,10,gold);rbox(a,38,19,5,3,gold);
+  rbox(a,left,18,lens,7,black);rbox(a,right,18,lens,7,black);
+  rline(a,left+2,19,left+5,21,RGB(113,129,154));rline(a,right+2,19,right+5,21,RGB(113,129,154));
+ }
+ /* Heavy gold necklace, pendant, and double chain for the final boss. */
+ for(int j=0;j<(broad?2:1);j++){
+  int yy=43+j*5;
+  rline(a,25-j*3,yy,39,yy+10,gold);rline(a,39,yy+10,55+j*3,yy,gold);
+  rline(a,25-j*3,yy+1,39,yy+11,glint);rline(a,39,yy+11,55+j*3,yy+1,glint);
+ }
+ rbox(a,36,broad?57:52,9,7,gold);rbox(a,38,broad?59:54,5,3,glint);
+#ifdef PLAT_HOST
+ rapper_portraits|=1u<<scene_id;
+#endif
 }
 static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  if(!event_kind)return;
@@ -523,20 +597,10 @@ static void encounter_draw(uint32_t now,int ship,int sy,uint16_t ink){
  if(age>=LIFT_MS&&age<FINISH_MS)abducted_worlds|=1u<<(event_kind-1);
 #endif
  if(event_boss){
-  /* A much larger guardian, with an expanding energy shield and a full
-   * lift into the saucer. Geometry stays within the existing scene. */
-  int by=bound(y-14,sy+10,116);
+  /* Full-size portrait is lifted and scaled down into the saucer. */
   if(age<LIFT_MS){
-   int r=age<APPROACH_MS?20:20-lift*8/1000;
-   if(scene==2){ross_boss(x,by,r,ink);}
-   else if(scene==5){wayne_boss(x,by,r,ink);}
-   else {
-   orb(x,by,r,ink);orb(x,by,r-3,RGB(32,24,54));
-   rect(x-r/2,by-5,r,11,ink);orb(x-4,by-2,2,WHITE);orb(x+4,by-2,2,WHITE);
-   line(x-r,by-r/3,x-r-5,by-9,ink);line(x+r,by-r/3,x+r+5,by-9,ink);
-   line(x-6,by+7,x-10,by+13,WHITE);line(x+6,by+7,x+10,by+13,WHITE);
-   }
-   if(age<APPROACH_MS)frame(x-r-3,by-r-3,r*2+7,r*2+7,RGB(255,180,90));
+   int h=64-lift*50/1000,top=bound(y-h,63,130-h);
+   rapper_boss(scene,x,top,h,ink);
   }else if(age<FINISH_MS){orb(ship,sy+10,8,ink);orb(ship,sy+10,4,WHITE);}
   return;
  }
@@ -684,14 +748,10 @@ static void alien_draw(uint32_t now){
  int boosted=learn_on&&backing_style&&backing_hits&&guide_feedback>0&&now-backing_flash<350u;
  saucer(ship,sy,now,ink,abduct?(age>=APPROACH_MS&&age<LIFT_MS?(event_boss?58:boosted?46:30):0):((latched||pulse>3)?pulse+1:0),119);
  if(lesson&&boss_stage&&!abduct&&!success_active(now)){
-  int gx=120,gy=111;
-  if(scene==2)ross_boss(gx,gy,18,ink);
-  else if(scene==5)wayne_boss(gx,gy,18,ink);
-  else {orb(gx,gy,18,ink);orb(gx,gy,15,RGB(32,24,54));rect(gx-8,gy-6,16,12,ink);
-  orb(gx-4,gy-3,2,WHITE);orb(gx+4,gy-3,2,WHITE);}
-  int health=(lesson_length()-lesson_step)*80/lesson_length();
-  rect(80,128,80,4,RGB(40,48,64));rect(80,128,health,4,RGB(255,170,100));
-  rect(5,46,142,16,BLACK);text(8,46,scene==2?"RICK ROSS":scene==5?"LIL WAYNE":"BOSS GUARDIAN",RGB(255,180,100),FONT_SMALL);
+  /* Portrait fills most of the scene height, with a separate health bar. */
+  rapper_boss(scene,120,63,64,ink);
+  int health=(lesson_length()-lesson_step)*136/lesson_length();
+  rect(52,129,136,4,RGB(40,48,64));rect(52,129,health,4,RGB(255,170,100));
  }
  if(abduct&&age>=APPROACH_MS&&age<LIFT_MS)for(int i=0;i<7;i++){int yy=sy+14+(int)((age/25u+i*11u)%36u);pixel(ship+(i-3)*3,yy,WHITE);}
  encounter_draw(now,ship,sy,ink);
@@ -718,9 +778,9 @@ static void alien_draw(uint32_t now){
   glitch_worlds|=1u<<scene;
 #endif
  }
- if(!event_kind&&since<4000u&&(!cut_count||since>=1000u)){char tag[24];unsigned n=(cut_count?since-1000u:since)/80u,k=0;while(k<n&&k<sizeof(tag)-1&&worlds[scene][k]){tag[k]=worlds[scene][k];k++;}tag[k]=0;
+ if(!boss_stage&&!event_kind&&since<4000u&&(!cut_count||since>=1000u)){char tag[24];unsigned n=(cut_count?since-1000u:since)/80u,k=0;while(k<n&&k<sizeof(tag)-1&&worlds[scene][k]){tag[k]=worlds[scene][k];k++;}tag[k]=0;
   rect(6,48,140,13,BLACK);text(9,48,tag,ink,FONT_SMALL);}
- if(!event_kind&&logs_on&&since>=4000u&&since<7500u){
+ if(!boss_stage&&!event_kind&&logs_on&&since>=4000u&&since<7500u){
   static const char *const log[QUEST_WORLDS]={"CITY SIGNAL LOCKED","LIFEFORM DETECTED","ORBITAL LINK ONLINE","CRYSTAL RESONANCE","THERMAL ANOMALY","SIGNAL ACQUIRED","PORTAL ACTIVITY","ICE FIELD AHEAD","ECHO RETURNED","CITY GRID ONLINE","GRAVITY REVERSAL","TIME SIGNAL LOCK","REEF RESONANCE","TEMPLE AWAKENS","FINAL SIGNAL"};
   char msg[24];unsigned n=(since-4000u)/65u,k=0;while(k<n&&k<sizeof(msg)-1&&log[scene][k]){msg[k]=log[scene][k];k++;}msg[k]=0;
   rect(6,48,165,13,BLACK);text(9,48,msg,ink,FONT_SMALL);
@@ -728,6 +788,14 @@ static void alien_draw(uint32_t now){
 
  /* The scene's scanning line now measures actual key hold time. */
  if(learn_on&&hold_ms){int x=5+(int)(229u*hold_progress(now)/100u);rect(x,46,2,91,ink);rect(5,133,x-4,3,ink);}
+ /* Name stays visible throughout the encounter, even while scanning or glitching. */
+ if(boss_stage){
+  const char *name=boss_names[scene];int w=text_width(name,FONT_SMALL);
+  rect(4,46,232,16,BLACK);text((240-w)/2,46,name,RGB(255,210,110),FONT_SMALL);
+#ifdef PLAT_HOST
+  rapper_labels|=1u<<scene;
+#endif
+ }
  rect(0,45,3,93,BLACK);rect(237,45,3,93,BLACK);
  frame(3,45,234,93,ink);
 #ifdef PLAT_HOST
@@ -836,7 +904,9 @@ void lw_offworld_draw(void){
  if(lesson){char level[12];format_int(level,boss_rush?(scene+1)/3:scene+1);text(207,25,level,neon,FONT_SMALL);}
  alien_draw(now);
  if(success_active(now)){
-  const char *msg=success_boss?(scene==2?"RICK ROSS ABDUCTED!":scene==5?"LIL WAYNE ABDUCTED!":"BOSS ABDUCTED!"):"ABDUCTION SUCCESSFUL";int w=text_width(msg,FONT_SMALL);
+  char named[36];const char *msg="ABDUCTION SUCCESSFUL";
+  if(success_boss){strcpy(named,boss_names[scene]);strcat(named," ABDUCTED!");msg=text_width(named,FONT_SMALL)<=226?named:"BOSS ABDUCTED!";}
+  int w=text_width(msg,FONT_SMALL);
   rect(4,98,232,22,RGB(10,45,30));frame(4,98,232,22,RGB(110,255,165));
   text((240-w)/2,101,msg,RGB(140,255,180),FONT_SMALL);
  }
@@ -894,6 +964,8 @@ int lw_offworld_expect(const char *name,int *v){
  else if(!strcmp(name,"offworld_lesson_step"))*v=lesson_step;
  else if(!strcmp(name,"offworld_boss"))*v=boss_stage;
  else if(!strcmp(name,"offworld_boss_rush"))*v=boss_rush;
+ else if(!strcmp(name,"offworld_rapper_portraits"))*v=(int)rapper_portraits;
+ else if(!strcmp(name,"offworld_rapper_labels"))*v=(int)rapper_labels;
  else if(!strcmp(name,"offworld_boss_event"))*v=event_boss;
  else if(!strcmp(name,"offworld_boss_done"))*v=(int)boss_done;
  else if(!strcmp(name,"offworld_boss_count"))*v=(int)boss_count;
