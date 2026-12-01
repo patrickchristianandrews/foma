@@ -1116,7 +1116,13 @@ wait 5500
 expect offworld_boss_success 1
 expect offworld_boss_count 4
 expect offworld_preset 4
+expect offworld_attack_macro 0
 expect offworld_boss_done 2340
+peakreset
+key 7 down
+wait 250
+expect peak_db_min -55
+key 7 up
 wait 1700
 expect offworld_scene 12
 expect offworld_boss 0
@@ -1470,7 +1476,19 @@ wait 4200
 expect offworld_concert_dancers 31
 expect offworld_concert_moves 31
 expect offworld_lesson_wait 2
-tapkey 0
+expect offworld_preset 3
+expect offworld_attack_macro 0
+expect offworld_concert_key_notes 0
+peakreset
+key 7 down
+wait 250
+expect native_key_lights 128
+expect offworld_concert_key_notes 1
+expect peak_db_min -55
+key 7 up
+wait 100
+expect native_key_lights 0
+expect offworld_concert 1
 expect offworld_scene 0
 expect offworld_boss_done 18724
 expect offworld_concert 1
@@ -1949,7 +1967,13 @@ wait 5500
 expect offworld_boss_success 1
 expect offworld_boss_count 4
 expect offworld_preset 4
+expect offworld_attack_macro 0
 expect offworld_boss_done 2340
+peakreset
+key 7 down
+wait 250
+expect peak_db_min -55
+key 7 up
 wait 1700
 expect offworld_scene 14
 expect offworld_boss 1
@@ -2082,7 +2106,19 @@ wait 4200
 expect offworld_concert_dancers 31
 expect offworld_concert_moves 31
 expect offworld_lesson_wait 2
-tapkey 0
+expect offworld_preset 3
+expect offworld_attack_macro 0
+expect offworld_concert_key_notes 0
+peakreset
+key 7 down
+wait 250
+expect native_key_lights 128
+expect offworld_concert_key_notes 1
+expect peak_db_min -55
+key 7 up
+wait 100
+expect native_key_lights 0
+expect offworld_concert 1
 expect offworld_scene 0
 expect offworld_boss_done 18724
 expect offworld_concert 1
