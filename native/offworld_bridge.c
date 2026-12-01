@@ -557,7 +557,58 @@ static void rellipse(RapperArt a,int x,int y,int w,int h,uint16_t color){
   if(j)rbox(a,x-d,y+j,2*d+1,1,color);
  }
 }
+/* Classic Slim Shady era: a dedicated portrait instead of the shared
+ * round-faced rapper template. Same scaled primitive renderer, no assets. */
+static void eminem_portrait(int x,int top,int h,uint16_t ink){
+ RapperArt a={x-45*h/64,top,90*h/64,h};
+ uint16_t edge=RGB(22,23,31),hood=RGB(46,48,57),fold=RGB(83,87,99);
+ uint16_t skin=RGB(223,179,153),light=RGB(246,206,176),shadow=RGB(163,115,103);
+ uint16_t hair=RGB(229,218,169),hairshadow=RGB(156,143,106),brow=RGB(100,81,65);
+ uint16_t eye=RGB(210,225,231),iris=RGB(73,110,141),silver=RGB(184,195,207);
+ /* Narrow shoulders, hood behind neck, white T-shirt and open charcoal jacket. */
+ rellipse(a,40,52,32,11,ink);
+ rellipse(a,40,54,31,10,edge);
+ rellipse(a,40,44,22,11,hood);
+ rbox(a,30,44,20,19,WHITE);
+ rbox(a,18,48,13,15,hood);rbox(a,49,48,13,15,hood);
+ rline(a,18,48,30,61,fold);rline(a,62,48,50,61,fold);
+ rline(a,27,46,34,56,silver);rline(a,53,46,46,56,silver);
+ rline(a,34,56,34,61,WHITE);rline(a,46,56,46,61,WHITE);
+ /* Angular jaw, short sides and recognizable narrow facial proportions. */
+ rellipse(a,26,25,4,6,shadow);rellipse(a,54,25,4,6,shadow);
+ rbox(a,34,36,12,12,shadow);rbox(a,36,38,9,8,skin);
+ rellipse(a,40,23,15,19,shadow);
+ rellipse(a,39,21,13,17,skin);
+ rbox(a,28,15,23,14,skin);
+ rbox(a,30,11,19,7,light);
+ rline(a,28,29,34,38,shadow);rline(a,52,29,46,38,shadow);
+ rbox(a,35,38,10,3,skin);
+ /* Bleached close-cropped buzz cut: flat crown, dark roots, square hairline. */
+ rellipse(a,40,9,14,8,hairshadow);
+ rbox(a,28,5,24,8,hair);rbox(a,31,3,18,3,hair);
+ rbox(a,27,9,4,10,hairshadow);rbox(a,49,9,4,10,hairshadow);
+ rline(a,30,13,49,13,hairshadow);
+ for(int j=0;j<6;j++)rline(a,31+j*3,5,31+j*3,8,RGB(248,237,199));
+ /* Low brows, narrowed blue eyes, straight nose and unsmiling mouth. */
+ rline(a,29,18,37,20,brow);rline(a,43,20,51,18,brow);
+ rbox(a,30,21,8,3,eye);rbox(a,43,21,8,3,eye);
+ rbox(a,33,21,3,3,iris);rbox(a,46,21,3,3,iris);
+ rbox(a,34,22,1,2,edge);rbox(a,47,22,1,2,edge);
+ rline(a,30,20,37,20,edge);rline(a,43,20,50,20,edge);
+ rline(a,40,23,38,29,shadow);rbox(a,39,29,5,2,shadow);rbox(a,40,27,2,2,light);
+ rline(a,34,34,46,34,RGB(128,79,75));rbox(a,36,35,8,1,light);
+ rbox(a,36,37,8,1,shadow);
+ /* Small silver chain, no oversized gold pendant from the other portraits. */
+ rline(a,33,44,40,48,silver);rline(a,40,48,47,44,silver);
+}
 static void rapper_boss(int scene_id,int x,int top,int h,uint16_t ink){
+ if(scene_id==11){
+  eminem_portrait(x,top,h,ink);
+#ifdef PLAT_HOST
+  rapper_portraits|=1u<<scene_id;
+#endif
+  return;
+ }
  int w=(scene_id==14?112:90)*h/64;
  RapperArt a={x-w/2,top,w,h};
  uint16_t dark=RGB(26,23,34),black=RGB(17,16,24),gold=RGB(255,209,73),glint=RGB(255,242,165);
@@ -565,7 +616,6 @@ static void rapper_boss(int scene_id,int x,int top,int h,uint16_t ink){
  int broad=scene_id==14,headw=broad?19:scene_id==2?11:15;
  if(scene_id==5){skin=RGB(164,109,73);shirt=RGB(227,226,235);}
  else if(scene_id==8){skin=RGB(133,82,61);shirt=RGB(142,58,184);}
- else if(scene_id==11){skin=RGB(222,174,145);shade=RGB(160,111,95);lit=RGB(248,208,178);shirt=RGB(48,53,65);}
  else if(broad){skin=RGB(135,83,56);shade=RGB(93,53,38);lit=RGB(181,124,82);shirt=RGB(35,33,49);}
  /* Silhouette and broad shoulders, with a colored rim light. */
  rellipse(a,40,51,broad?39:32,12,ink);
@@ -610,20 +660,9 @@ static void rapper_boss(int scene_id,int x,int top,int h,uint16_t ink){
   rellipse(a,57,34,4,6,gold);rellipse(a,57,34,2,4,dark);
   rbox(a,34,34,13,3,RGB(108,39,69));rbox(a,36,34,9,1,RGB(240,143,174));
   rline(a,14,49,27,61,RGB(216,154,255));rline(a,66,49,53,61,RGB(216,154,255));
- }else {
-  /* Eminem: short blond hair, pale skin, focused expression, dark hoodie. */
-  rellipse(a,40,10,16,8,RGB(226,204,153));
-  for(int j=0;j<5;j++)rline(a,28+j*5,4,27+j*5,12,RGB(173,151,105));
-  rbox(a,33,34,14,2,shade);rbox(a,36,35,8,1,lit);
-  rline(a,15,48,31,60,RGB(100,108,130));rline(a,65,48,49,60,RGB(100,108,130));
-  rline(a,31,47,38,62,WHITE);rline(a,49,47,42,62,WHITE);
-  rbox(a,32,38,16,4,RGB(190,143,116));
  }
- /* Larger glasses with separated lenses and highlights; Eminem has expressive eyes. */
- if(scene_id==11){
-  rbox(a,27,17,10,3,dark);rbox(a,43,17,10,3,dark);
-  rbox(a,28,22,9,5,WHITE);rbox(a,43,22,9,5,WHITE);rbox(a,31,23,4,4,black);rbox(a,46,23,4,4,black);
- }else{
+ /* Larger glasses with separated lenses and highlights. */
+ {
   int lens=broad?16:12,left=40-lens-3,right=43;
   rbox(a,left-2,17,lens+4,10,gold);rbox(a,right-2,17,lens+4,10,gold);rbox(a,38,19,5,3,gold);
   rbox(a,left,18,lens,7,black);rbox(a,right,18,lens,7,black);
