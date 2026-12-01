@@ -156,6 +156,19 @@ static unsigned boss_hold(int chord){return chord?450u:250u;}
 static const char *const backing_names[]={"OFF","ORBIT PULSE","NEBULA DRIFT","ALIEN GROOVE","STAR ARPEGGIO"};
 static const uint8_t backing_roots[4][4]={{9,5,0,7},{0,9,5,7},{9,7,5,7},{0,5,9,7}};
 static const uint16_t backing_ms[]={600,600,720,480,420};
+/* Original short motifs, voiced within a chord rather than jumping octaves.
+ * One four-bar harmonic progression per world, plus a distinct boss motif.
+ * Guided free play retains the original backing and teaching cues. */
+static const uint8_t world_roots[15][4]={
+ {0,9,5,7},{9,5,0,7},{9,7,5,7},{0,5,9,7},{0,0,5,7},
+ {2,7,0,9},{9,5,2,7},{0,5,0,7},{0,5,0,7},{0,2,5,7},
+ {2,9,5,7},{0,9,2,7},{2,5,9,7},{9,2,5,7},{0,9,5,7}};
+static const uint8_t world_motif[15][4]={
+ {0,1,2,1},{2,1,0,1},{0,2,1,2},{1,2,1,0},{0,0,2,1},
+ {0,2,2,1},{2,1,2,0},{1,0,1,2},{0,1,2,0},{0,1,1,2},
+ {2,0,1,2},{1,2,0,1},{0,2,1,0},{1,0,2,1},{2,1,0,2}};
+static const uint8_t boss_motif[5][4]={{0,1,2,1},{2,0,1,2},{1,2,1,0},{0,2,1,2},{2,1,2,0}};
+static int melody_pitch;
 static int backing_style,backing_beat,backing_root,backing_minor,backing_running;
 static int guide_step,guide_chord,guide_feedback,guide_played,guide_expected,guide_done;
 static uint32_t guide_cut;
@@ -170,7 +183,7 @@ static int guide_pitch(void){return (backing_root+(guide_step==1?(backing_minor?
 static uint32_t backing_due,backing_hits,backing_flash,backing_notes;
 static unsigned backing_mask(void){return PC(backing_root)|PC((backing_root+(backing_minor?3:4))%12)|PC((backing_root+7)%12);}
 static unsigned backing_period(void){return lesson&&scene==4?(boss_stage?440u:600u):backing_ms[backing_style];}
-static void backing_stop(void){if(backing_running){eng_note_off(300);eng_note_off(301);}backing_running=0;}
+static void backing_stop(void){if(backing_running){eng_note_off(300);eng_note_off(301);}backing_running=0;melody_pitch=0;}
 static void guide_reset(void){guide_step=guide_chord=guide_feedback=guide_done=0;guide_cut=cut_count;hold_reset();}
 static void backing_restart(uint32_t now){backing_stop();backing_beat=0;backing_due=now;guide_reset();}
 static void backing_tick(uint32_t now){
@@ -187,16 +200,28 @@ static void backing_tick(uint32_t now){
   else {guide_step=0;guide_chord++;guide_feedback=0;part=0;}
  }
  int root=backing_roots[backing_style-1][guide_active()&&!guide_done?guide_chord:beat/4];
- if(lesson&&scene==2&&!lesson_wait)root=9;
- if(lesson&&scene==4&&!lesson_wait)root=0;
+ if(lesson)root=world_roots[scene][beat/4];
  if(lesson&&!lesson_wait&&lesson_is_chord())root=lesson_chord_root();
- int minor=root==9;
+ int minor=root==9||(lesson&&(root==2||scene==8&&root!=7));
  if(lesson&&!lesson_wait&&lesson_is_chord())minor=lesson_chord_third()==(root+3)%12;
  backing_root=root;backing_minor=minor;
  int bass=36+root;
  if(part==0||backing_style==3){eng_note_on(300,(float)(bass+(backing_style==3&&part%2?12:0)),concert?0.12f:0.25f);backing_notes++;}
  int interval=backing_style==4?(part==1?(minor?3:4):part==2?7:part==3?12:0):backing_style==2?(part%2?7:0):backing_style==3?(part%2?7:12):7;
- eng_note_on(301,(float)(48+root+interval),concert?0.09f:backing_style==2?0.16f:0.21f);backing_notes++;
+ if(lesson){
+  int degree=(boss_stage?boss_motif[scene/3]:world_motif[scene])[part];
+  if(concert)degree=world_motif[0][(part+beat/4)%4];
+  interval=degree==1?(minor?3:4):degree==2?7:0;
+  int pitch=60+root+interval;
+  /* Nearest inversion gives smooth voice leading across chord changes. */
+  if(melody_pitch){while(pitch-melody_pitch>6)pitch-=12;while(melody_pitch-pitch>6)pitch+=12;}
+  if(pitch<53)pitch+=12;if(pitch>77)pitch-=12;
+  float vel=concert?0.09f:part==0?0.20f:0.15f;
+  if(melody_pitch)eng_note_glide(301,(float)pitch,vel,(float)melody_pitch,0.045f);
+  else eng_note_on(301,(float)pitch,vel);
+  melody_pitch=pitch;
+ }else eng_note_on(301,(float)(48+root+interval),backing_style==2?0.16f:0.21f);
+ backing_notes++;
  backing_running=1;
 }
 static void backing_play(uint32_t now,unsigned fresh,unsigned held){
@@ -337,7 +362,7 @@ static const uint8_t knobs[]={ENC_KNOB1,ENC_KNOB2,ENC_KNOB3,ENC_KNOB4};
 static int bound(int x,int low,int high){return x<low?low:x>high?high:x;}
 static void set_mode(int v){uint32_t flags=plat_lock();mode=v;plat_unlock(flags);}
 static void sound(void){eng_sound(preset,macros,tone/64.0f,vib/127.0f,PRESS_FILTER,0.7f);}
-static void select_preset(int p){preset=(p%NPRESETS+NPRESETS)%NPRESETS;for(int i=0;i<4;i++)macros[i]=PRESETS[preset].m[i];if(preset==4||concert){macros[0]=0;macros[2]=28;}sound();}
+static void select_preset(int p){preset=(p%NPRESETS+NPRESETS)%NPRESETS;for(int i=0;i<4;i++)macros[i]=PRESETS[preset].m[i];if(preset==4||concert){macros[0]=0;macros[2]=28;}else if(lesson&&macros[0]>45)macros[0]=45;sound();}
 static const char *const names[NPRESETS]={"ALIEN BRASS","STAR CALL","ORBIT PAD","COSMIC DAWN","GRAVITY BASS","VOID DRONE","ACID SIGNAL"};
 /* Every chapter capture awards a different existing alien synth patch.
  * The reward lasts into the next chapter, unless the player changes it.
